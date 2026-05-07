@@ -12,10 +12,14 @@
  * data ("John Doe", "7000000001", etc.) can ever leak into a real-backend
  * build — every call now hits the driver-service.
  */
-import axios, { type AxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
+import axios, {
+  type AxiosError,
+  type AxiosInstance,
+  type InternalAxiosRequestConfig,
+} from "axios";
 
-import { ENV } from '@/core/config/env';
-import { useAuthStore } from '@/features/auth/state/authStore';
+import { ENV } from "@/core/config/env";
+import { useAuthStore } from "@/features/auth/state/authStore";
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
   _retried?: boolean;
@@ -24,7 +28,7 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
 const apiClient: AxiosInstance = axios.create({
   baseURL: ENV.API_URL,
   timeout: 10_000,
-  headers: { 'Content-Type': 'application/json' },
+  headers: { "Content-Type": "application/json" },
 });
 
 // ─── Request: attach access token ────────────────────────────────
@@ -50,7 +54,7 @@ async function performRefresh(): Promise<string | null> {
     const { data } = await axios.post(
       `${ENV.API_URL}/api/v1/auth/refresh`,
       { refreshToken },
-      { timeout: 10_000, headers: { 'Content-Type': 'application/json' } },
+      { timeout: 10_000, headers: { "Content-Type": "application/json" } },
     );
     if (!data?.success || !data?.data?.token) {
       await logout();
@@ -80,9 +84,9 @@ apiClient.interceptors.response.use(
       status === 401 &&
       original &&
       !original._retried &&
-      !original.url?.includes('/auth/refresh') &&
-      !original.url?.includes('/auth/login') &&
-      !original.url?.includes('/auth/verify');
+      !original.url?.includes("/auth/refresh") &&
+      !original.url?.includes("/auth/login") &&
+      !original.url?.includes("/auth/verify");
 
     if (canRetry) {
       original._retried = true;
@@ -102,8 +106,12 @@ apiClient.interceptors.response.use(
       | { error?: { code?: string; message?: string }; message?: string }
       | undefined;
     const normalized = {
-      message: body?.error?.message ?? body?.message ?? error.message ?? 'Network error',
-      code: body?.error?.code ?? error.code ?? 'NETWORK_ERROR',
+      message:
+        body?.error?.message ??
+        body?.message ??
+        error.message ??
+        "Network error",
+      code: body?.error?.code ?? error.code ?? "NETWORK_ERROR",
       status,
     };
     return Promise.reject(normalized);

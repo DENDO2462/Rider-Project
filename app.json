@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.cravix.rider",
       "config": {
-        "googleMapsApiKey": "YOUR_GOOGLE_MAPS_API_KEY"
+        "googleMapsApiKey": "YOUR_GOOGLE_MAPS_IOS_API_KEY"
       },
       "infoPlist": {
         "NSCameraUsageDescription": "Cravix Rider needs camera access to capture KYC documents and delivery proof photos.",
@@ -26,7 +26,7 @@
       "package": "com.cravix.rider",
       "config": {
         "googleMaps": {
-          "apiKey": "YOUR_GOOGLE_MAPS_API_KEY"
+          "apiKey": "YOUR_GOOGLE_MAPS_ANDROID_API_KEY"
         }
       },
       "permissions": [
