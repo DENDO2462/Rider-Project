@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { orderService, type OrderHistoryItem, type PaginationDto } from '@/services/api/features/orders';
 
-export function useOrderHistory(initial = { page: 1, limit: 20 }) {
+const DEFAULT_PAGINATION = { page: 1, limit: 20 };
+
+export function useOrderHistory(initial = DEFAULT_PAGINATION) {
   const [items, setItems] = useState<OrderHistoryItem[]>([]);
   const [pagination, setPagination] = useState<PaginationDto | null>(null);
   const [loading, setLoading] = useState<boolean>(false);

@@ -11,7 +11,7 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.cravix.rider",
       "config": {
-        "googleMapsApiKey": "YOUR_GOOGLE_MAPS_IOS_API_KEY"
+        "googleMapsApiKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg"
       },
       "infoPlist": {
         "NSCameraUsageDescription": "Cravix Rider needs camera access to capture KYC documents and delivery proof photos.",
@@ -26,7 +26,7 @@
       "package": "com.cravix.rider",
       "config": {
         "googleMaps": {
-          "apiKey": "YOUR_GOOGLE_MAPS_ANDROID_API_KEY"
+          "apiKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg"
         }
       },
       "permissions": [
@@ -37,7 +37,10 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.VIBRATE",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.RECORD_AUDIO",
+        "android.permission.ACCESS_BACKGROUND_LOCATION",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_LOCATION"
       ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -49,7 +52,9 @@
       "intentFilters": [
         {
           "action": "VIEW",
-          "data": { "scheme": "cravix-rider" },
+          "data": {
+            "scheme": "cravix-rider"
+          },
           "category": ["BROWSABLE", "DEFAULT"]
         }
       ]
@@ -104,12 +109,13 @@
     ],
     "extra": {
       "eas": {
-        "projectId": "721a1f4b-254e-4f11-9a72-74894317f22b"
+        "projectId": "9f0c1795-14ab-42b8-bc45-b375158cd7c5"
       },
-      "apiUrl": "http://localhost:5003",
-      "socketUrl": "http://localhost:5004",
-      "isProd": false,
-      "googleMapsKey": "YOUR_GOOGLE_MAPS_API_KEY"
+      "apiUrl": "http://13.234.175.212",
+      "socketUrl": "http://13.234.175.212",
+      "isProd": true,
+      "googleMapsKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg",
+      "router": {}
     },
     "experiments": {
       "typedRoutes": false,

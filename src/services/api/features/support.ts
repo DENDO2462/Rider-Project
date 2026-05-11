@@ -36,6 +36,7 @@ export interface SupportTicket {
 export interface DigitalDocument {
   type: 'partner_id' | 'aadhaar' | 'pan' | 'driving_license' | 'rc' | 'insurance';
   title: string;
+  number?: string;
   downloadUrl: string | null;
   issuedAt: string | null;
   expiresAt: string | null;
@@ -61,15 +62,33 @@ interface Envelope<T> {
   data: T;
 }
 
+export interface InstructionStep {
+  id: string;
+  title: string;
+  desc: string;
+  icon: string;
+}
+
 export const supportService = {
+  async getInstructions(): Promise<InstructionStep[]> {
+    try {
+      const { data } = await apiClient.get<Envelope<InstructionStep[]>>('/api/support/instructions');
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
+  },
+
   /**
    * Fetch the rider-facing tour items the admin has published. Falls back to
    * an empty array on 404 / network error so the screen can render its local
    * defaults instead of crashing.
    */
   async getAppGuide(): Promise<AppGuideItem[]> {
+    // No published /support/app-guide endpoint in the backend list — keep
+    // the call defensive so the screen falls back to local defaults.
     try {
-      const { data } = await apiClient.get<Envelope<AppGuideItem[]>>('/api/v1/support/app-guide');
+      const { data } = await apiClient.get<Envelope<AppGuideItem[]>>('/api/support/app-guide');
       const items = data?.data;
       return Array.isArray(items) ? items : [];
     } catch {
@@ -77,8 +96,15 @@ export const supportService = {
     }
   },
 
-  async listFaq(_category: 'orders' | 'payment' | 'account' | 'safety' | 'all' = 'all'): Promise<FaqEntry[]> {
-    return [];
+  async listFaq(category: 'orders' | 'payment' | 'account' | 'safety' | 'all' = 'all'): Promise<FaqEntry[]> {
+    try {
+      const { data } = await apiClient.get<Envelope<FaqEntry[]>>('/api/support/faq', {
+        params: { category: category === 'all' ? undefined : category }
+      });
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
   },
 
   async createTicket(body: {
@@ -87,6 +113,12 @@ export const supportService = {
     description: string;
     orderId?: string;
   }): Promise<SupportTicket> {
+    try {
+      const { data } = await apiClient.post<Envelope<SupportTicket>>('/api/support/tickets', body);
+      if (data?.data) return data.data;
+    } catch {
+      // fall through to a synthesized stub on network failure
+    }
     return {
       id: `${Date.now()}`,
       category: body.category,
@@ -99,14 +131,29 @@ export const supportService = {
   },
 
   async listDocuments(): Promise<DigitalDocument[]> {
-    return [];
+    try {
+      const { data } = await apiClient.get<Envelope<DigitalDocument[]>>('/api/support/documents');
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
   },
 
   async getPrivacyPolicy(): Promise<string> {
-    return '';
+    try {
+      const { data } = await apiClient.get<Envelope<{ content: string }>>('/api/support/privacy-policy');
+      return data?.data?.content ?? '';
+    } catch {
+      return '';
+    }
   },
 
   async getTermsOfService(): Promise<string> {
-    return '';
+    try {
+      const { data } = await apiClient.get<Envelope<{ content: string }>>('/api/support/terms');
+      return data?.data?.content ?? '';
+    } catch {
+      return '';
+    }
   },
 };

@@ -4,11 +4,8 @@ import { BlurView } from "expo-blur";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
-  Alert,
   Dimensions,
-  Image,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -17,7 +14,11 @@ import {
   TouchableOpacity,
   View,
   BackHandler,
+  Alert as RNAlert,
+  ActivityIndicator
 } from "react-native";
+import * as Linking from 'expo-linking';
+import { Image } from 'expo-image';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useThemeColor } from "@/shared/hooks/use-theme-color";
@@ -50,23 +51,9 @@ export default function CashInHandScreen() {
   // used a single hardcoded ₹4,250.34 default; we now consume the spec's
   // four-field shape via `useWalletBalance` and the COD list via `useCashInHand`.
   const { balance: walletBalanceDto, refresh: refreshBalance } = useWalletBalance();
-  const { data: cashInHandData, reconcile } = useCashInHand();
+  const { data: cashInHandData, initiatePayment } = useCashInHand();
   const walletBalance = walletBalanceDto?.cashInHand ?? cashInHandData?.cashInHand ?? 0;
-  const updateWalletBalance = async (delta: number) => {
-    if (delta < 0) {
-      try {
-        await reconcile({ amount: -delta, method: 'upi_transfer' });
-        await refreshBalance();
-      } catch (e) {
-        if (__DEV__) console.warn('Reconcile failed:', (e as Error).message);
-      }
-    } else {
-      // Positive delta means cash collected — ordinarily this happens server-side
-      // when an order is delivered.  The QR/scan flow stays as-is for now and
-      // simply triggers a refresh.
-      await refreshBalance();
-    }
-  };
+  const [isInitiating, setIsInitiating] = useState(false);
   const [amount, setAmount] = useState("");
   const [qrModal, setQrModal] = useState<{ visible: boolean; mode: 'scan' | 'receive' }>({ visible: false, mode: 'scan' });
   const scrollRef = useRef<ScrollView>(null);
@@ -105,28 +92,28 @@ export default function CashInHandScreen() {
     {
       id: "gpay",
       name: "GPay",
-      scheme: "googlepay://", 
-      logo: "https://www.vectorlogo.zone/logos/google_pay/google_pay-icon.png",
+      scheme: "tez://paisa/pay", 
+      logo: "https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/google-pay-icon.png",
       isInstalled: false,
     },
     {
       id: "phonepe",
       name: "PhonePe",
-      scheme: "phonepe://",
-      logo: "https://www.vectorlogo.zone/logos/phonepe/phonepe-icon.png",
+      scheme: "phonepe://pay",
+      logo: "https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/phonepe-icon.png",
       isInstalled: false,
     },
     {
       id: "paytm",
       name: "Paytm",
-      scheme: "paytmmp://",
+      scheme: "paytmmp://pay",
       logo: "https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/paytm-icon.png",
       isInstalled: false,
     },
     {
       id: "bhim",
       name: "BHIM",
-      scheme: "bhim://",
+      scheme: "upi://pay",
       logo: "https://uxwing.com/wp-content/themes/uxwing/download/brands-and-social-media/bhim-upi-icon.png",
       isInstalled: false,
     },
@@ -147,12 +134,16 @@ export default function CashInHandScreen() {
       const updatedApps = await Promise.all(
         availableApps.map(async (app) => {
           try {
+            // For checking installation, use the base scheme (part before :)
+            const baseScheme = app.scheme.split(':')[0] + '://';
+            
             if (app.id === 'gpay') {
               const tez = await Linking.canOpenURL("tez://paisa");
               const gpay = await Linking.canOpenURL("googlepay://");
               return { ...app, isInstalled: tez || gpay };
             }
-            const supported = await Linking.canOpenURL(app.scheme);
+            
+            const supported = await Linking.canOpenURL(baseScheme);
             return { ...app, isInstalled: supported };
           } catch (e) {
             return { ...app, isInstalled: true }; 
@@ -175,33 +166,85 @@ export default function CashInHandScreen() {
     }, [router])
   );
 
+  // Listen for deep links (payment callbacks)
+  const url = Linking.useURL();
+  useEffect(() => {
+    if (url) {
+      const { hostname, path, queryParams } = Linking.parse(url);
+      if (path === 'payment-callback' || hostname === 'payment-callback') {
+        const orderId = queryParams?.order_id as string;
+        if (orderId) {
+          void verifyPayment(orderId);
+        }
+      }
+    }
+  }, [url]);
+
+  // Resolve a Cashfree payment when the deep-link returns mid-session
+  // (independent of `openAuthSessionAsync` resolving). Polls because the
+  // Cashfree → backend webhook is async.
+  const verifyPayment = async (orderId: string) => {
+    try {
+      const { paymentService } = await import("@/services/api/features/payment");
+      const status = await paymentService.resolveStatus(orderId);
+
+      if (status.status === 'SUCCESS') {
+        RNAlert.alert('Settlement Successful', 'Your cash-in-hand has been successfully reconciled.');
+        await refreshBalance();
+      } else if (status.status === 'FAILED') {
+        RNAlert.alert('Settlement Failed', 'The payment was not successful. Please try again.');
+      } else if (status.status === 'CANCELLED') {
+        RNAlert.alert('Settlement Cancelled', 'The payment was cancelled.');
+      } else {
+        RNAlert.alert(
+          'Settlement Pending',
+          'The payment is still being processed. We will update your balance once Cashfree confirms it.',
+        );
+      }
+    } catch (e) {
+      if (__DEV__) console.warn('Payment verification failed:', e);
+    }
+  };
+
   const handleWithdraw = async (app: UPIApp) => {
     const numAmt = parseFloat(amount);
     if (!amount || isNaN(numAmt) || numAmt <= 0) {
-      Alert.alert('Invalid Amount', 'Please enter a valid amount to withdraw.');
+      RNAlert.alert('Invalid Amount', 'Please enter a valid amount to withdraw.');
       return;
     }
     if (numAmt > walletBalance) {
-      Alert.alert('Insufficient Balance', 'You do not have enough funds for this withdrawal.');
+      RNAlert.alert('Insufficient Balance', 'You do not have enough funds for this withdrawal.');
       return;
     }
 
     try {
-      await Linking.openURL(app.scheme);
-      updateWalletBalance(-numAmt);
-      Alert.alert(
-        'Settlement Initiated',
-        `Successfully requested ₹${numAmt} via ${app.name}.`,
-        [{ text: "DONE", onPress: () => router.back() }]
-      );
+      setIsInitiating(true);
+      const { paymentService } = await import("@/services/api/features/payment");
+      const result = await paymentService.startCashfreePayment(numAmt, 'upi');
+
+      if (result.status === 'SUCCESS') {
+        await refreshBalance();
+        handlePaymentSuccess(numAmt);
+      } else if (result.status === 'FAILED') {
+        RNAlert.alert('Settlement Failed', 'Cashfree reported the payment as failed. Please try again.');
+      } else if (result.cancelled) {
+        // User dismissed the Cashfree page — silent.
+      } else {
+        RNAlert.alert(
+          'Settlement Pending',
+          'Cashfree is still processing this payment. Your wallet will update automatically once it is confirmed.',
+        );
+      }
     } catch (e) {
-      Alert.alert('Error', 'Unable to launch payment app.');
+      RNAlert.alert('Error', 'Unable to initiate payment. Please try again later.');
+    } finally {
+      setIsInitiating(false);
     }
   };
 
   const handlePaymentSuccess = (amt: number) => {
-    updateWalletBalance(amt);
-    Alert.alert('Wallet Updated', `₹${amt} has been successfully transacted to your wallet.`);
+    void refreshBalance();
+    RNAlert.alert('Wallet Updated', `₹${amt} has been successfully transacted to your wallet.`);
   };
 
   return (
@@ -313,15 +356,26 @@ export default function CashInHandScreen() {
                 {availableApps.map((app) => (
                   <TouchableOpacity
                     key={app.id}
-                    style={styles.appCircleItem}
+                    style={[styles.appCircleItem, isInitiating && { opacity: 0.5 }]}
                     onPress={() => handleWithdraw(app)}
+                    disabled={isInitiating}
                   >
                     <View style={[styles.appLogoWrapper, { backgroundColor: '#FFF', borderColor: borderColor }]}>
-                      <Image source={{ uri: app.logo }} style={styles.appLogo} resizeMode="contain" />
+                      <Image 
+                        source={{ uri: app.logo }} 
+                        style={styles.appLogo} 
+                        contentFit="contain"
+                        transition={200}
+                      />
                     </View>
                     <Text style={[styles.appName, { color: textColor }]}>{app.name}</Text>
                   </TouchableOpacity>
                 ))}
+                {isInitiating && (
+                  <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(255,255,255,0.5)', justifyContent: 'center', alignItems: 'center', borderRadius: 20 }]}>
+                    <ActivityIndicator size="large" color={PRIMARY_BLUE} />
+                  </View>
+                )}
               </View>
             </View>
 

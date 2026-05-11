@@ -39,23 +39,10 @@ export const ProCard = forwardRef<View, ProCardProps>((props, ref) => {
             <Text style={styles.proBadgeText}>{t("profile.active")}</Text>
           </View>
         </View>
-        <Ionicons
-          name="chevron-down"
-          size={20}
-          color={COLORS.slate[400]}
-        />
       </View>
       <Text style={styles.proSavingsText}>
         ₹{weekEarnings.toLocaleString('en-IN')} {t("profile.earned_7_days")}
       </Text>
-      <TouchableOpacity
-        onPress={() => router.push("/incentives")}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.proExploreText}>
-          {t("profile.explore_pro")}
-        </Text>
-      </TouchableOpacity>
     </View>
   );
 });
@@ -102,9 +89,5 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.body,
     color: COLORS.slate[400],
     marginBottom: SPACING.m,
-  },
-  proExploreText: {
-    ...TYPOGRAPHY.tag,
-    color: COLORS.primary,
   },
 });

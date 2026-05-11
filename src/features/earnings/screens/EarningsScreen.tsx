@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, StyleSheet, ScrollView, Text } from 'react-native';
+import { View, StyleSheet, ScrollView, Text, RefreshControl } from 'react-native';
 import { useLocalSearchParams } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -11,6 +11,7 @@ import { COLORS, SPACING } from '@/shared/theme';
 
 import { vs } from '@/shared/utils/responsive';
 import { useTourStore } from '@/shared/store/tourStore';
+import { useThemeColor } from '@/shared/hooks/use-theme-color';
 
 // Earnings Feature Components & Hooks
 import { useEarningsData } from '../hooks/useEarningsData';
@@ -36,7 +37,18 @@ export default function EarningsScreen() {
     chartData,
     activities,
     formatTime,
+    refresh: refreshEarnings,
   } = useEarningsData();
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshEarnings();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshEarnings]);
 
   // Precision Refs for Absolute Measurement (App Tour)
   const refs = {
@@ -67,14 +79,25 @@ export default function EarningsScreen() {
     ]);
   }, [tourVisible]);
 
+  const bgColor = useThemeColor({}, 'background');
+  const textColor = useThemeColor({}, 'text');
+
   return (
-    <SafeAreaView style={styles.container} edges={['bottom']}>
+    <SafeAreaView style={[styles.container, { backgroundColor: bgColor }]} edges={['bottom']}>
       <StatusBar style="light" />
       
       <ScrollView 
         ref={scrollRef}
         showsVerticalScrollIndicator={false} 
         scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={['#1800ad']}
+          />
+        }
         onScroll={(e) => {
           scrollY.current = e.nativeEvent.contentOffset.y;
         }}
@@ -115,7 +138,9 @@ export default function EarningsScreen() {
             onMeasureHistory={onLayoutTarget('history')}
           />
 
-          <Text style={styles.versionTag}>{t('earnings.version_info', { version: '4.2.0' })}</Text>
+          <Text style={[styles.versionTag, { color: useThemeColor({}, 'subtext') }]}>
+            {t('earnings.version_info', { version: '4.2.0' })}
+          </Text>
         </View>
       </ScrollView>
 

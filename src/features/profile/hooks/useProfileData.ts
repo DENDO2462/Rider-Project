@@ -88,42 +88,40 @@ export function useProfileData() {
     router.replace("/login");
   };
 
-  const handleEditPhoto = async () => {
+  const [showPhotoOptions, setShowPhotoOptions] = useState<boolean>(false);
+  const handleUpdatePhoto = async (useCamera: boolean) => {
+    setShowPhotoOptions(false);
     try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== "granted") {
+      const permission = useCamera 
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permission.status !== 'granted') {
         Alert.alert(
           t("profile.photo_permission_title"),
-          t("profile.photo_permission_msg"),
+          t("profile.photo_permission_msg")
         );
         return;
       }
-      const result = await ImagePicker.launchCameraAsync({
-        cameraType: ImagePicker.CameraType.front,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.8,
-      });
+
+      const result = useCamera
+        ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.7 })
+        : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+
       if (!result.canceled && result.assets && result.assets[0].uri) {
         const newPhotoUri = result.assets[0].uri;
-        // Optimistically update locally; persist for cold-start fallback.
         setProfileImage(newPhotoUri);
         await AsyncStorage.setItem("@kyc_profile_photo", newPhotoUri);
-        // Server-side sync — the URL must be S3 in prod (presigned upload
-        // pipeline lands in the KYC slice). Until then we accept the local
-        // file:// URI and the API rejects with VALIDATION_ERROR; the local
-        // copy still renders.
+        
         try {
           if (/^https?:\/\//.test(newPhotoUri)) {
             await riderService.updateProfile({ profileImage: newPhotoUri });
           }
-        } catch (e) {
-          if (__DEV__) console.warn('Server profile-image update failed; local copy retained');
-        }
+        } catch (e) {}
         Alert.alert(t("common.success"), t("profile.photo_success_msg"));
       }
     } catch (error) {
-      console.error("Photo Pick Error:", error);
+      console.error("Photo Update Error:", error);
       Alert.alert(t("common.error"), t("profile.photo_error_msg"));
     }
   };
@@ -136,8 +134,10 @@ export function useProfileData() {
     setShowLogoutModal,
     showMenuModal,
     setShowMenuModal,
+    showPhotoOptions,
+    setShowPhotoOptions,
     handleLogout,
-    handleEditPhoto,
+    handleUpdatePhoto,
     rating,
     totalDeliveries,
     joiningDate,

@@ -15,12 +15,12 @@ export interface BankData {
   colorScheme?: string[];  // For the card gradient
 }
 
-interface UserContextType {
+export interface UserContextType {
   riderName: string;
   profileImage: string | null;
   isOnline: boolean;
-  setProfileImage: (uri: string | null) => void;
-  updateRiderName: (name: string) => void;
+  setProfileImage: (uri: string | null) => Promise<void>;
+  updateRiderName: (name: string) => Promise<void>;
   setOnlineStatus: (status: boolean) => void;
   orderStats: { received: number; accepted: number; declined: number };
   trackOrderAction: (action: 'received' | 'accepted' | 'declined') => void;
@@ -48,7 +48,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [tourStep, setTourStep] = useState<number | null>(null);
   const [secondsOnline, setSecondsOnline] = useState<number>(0);
   const [walletBalance, setWalletBalance] = useState<number>(0);
-  const [rating, setRating] = useState<number>(5.0);
+  const [rating, setRating] = useState<number>(0.0);
   const [totalDeliveries, setTotalDeliveries] = useState<number>(0);
   const [joiningDate, setJoiningDate] = useState<string | null>(null);
 
@@ -180,6 +180,7 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return next;
         });
       }, 1000);
+      return () => clearInterval(interval);
     }
   }, [isOnline]);
 

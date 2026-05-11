@@ -2,8 +2,8 @@
  * KYC service — driver-service backend reality.
  *
  * The driver-service ONLY exposes:
- *   POST /api/v1/rider/kyc   { licenseNumber?, licenseUrl?, aadharUrl? }
- *   GET  /api/v1/rider/profile  → profile.kycStatus reflects current state
+ *   POST /api/driver/kyc   { licenseNumber?, licenseUrl?, aadharUrl? }
+ *   GET  /api/driver/profile  → profile.kycStatus reflects current state
  *
  * It does NOT have separate /kyc/category, /kyc/personal, /kyc/documents,
  * /kyc/student, /kyc/disabled, /kyc/finalize, or /kyc/s3-presigned-url
@@ -32,8 +32,8 @@ const STORAGE_KEYS = {
 // ─── Endpoint constants (only the real one) ─────────────────────
 
 export const KYC_ENDPOINTS = {
-  RIDER_KYC: '/api/v1/rider/kyc',
-  RIDER_PROFILE: '/api/v1/rider/profile',
+  RIDER_KYC: '/api/driver/kyc',
+  RIDER_PROFILE: '/api/driver/profile',
 } as const;
 
 // ─── DTOs ───────────────────────────────────────────────────────

@@ -18,12 +18,14 @@ import { BlurView } from 'expo-blur';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useTranslation } from 'react-i18next';
 import { useUser } from '@/core/providers/UserContext';
+import { COLORS } from '@/shared/theme';
 import { useThemeColor } from '@/shared/hooks/use-theme-color';
 import { useSettings } from '@/core/providers/SettingsContext';
 import { useCallback } from 'react';
 import { riderService } from '@/services/api/features/rider';
 import { kycService } from '@/services/api/features/kyc';
-import { BackHandler } from 'react-native';
+import { BackHandler, Modal, TouchableWithoutFeedback, Alert } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import Animated, { 
   FadeInDown, 
   FadeInRight, 
@@ -70,6 +72,35 @@ export default function ProfileDetails() {
     tenure: '—',
     riderId: '',
   });
+  const [showImageOptions, setShowImageOptions] = useState(false);
+  const { setProfileImage: updateUserProfileImage } = useUser();
+
+  const handleUpdatePhoto = async (useCamera: boolean) => {
+    setShowImageOptions(false);
+    try {
+      const permission = useCamera 
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (permission.status !== 'granted') {
+        Alert.alert('Permission Denied', `We need ${useCamera ? 'camera' : 'gallery'} access to update your profile picture.`);
+        return;
+      }
+
+      const result = useCamera
+        ? await ImagePicker.launchCameraAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.7 })
+        : await ImagePicker.launchImageLibraryAsync({ allowsEditing: true, aspect: [1, 1], quality: 0.7 });
+
+      if (!result.canceled) {
+        const newUri = result.assets[0].uri;
+        await updateUserProfileImage(newUri);
+        await AsyncStorage.setItem('@kyc_profile_photo', newUri);
+        // Best effort sync to backend could be added here
+      }
+    } catch (e) {
+      Alert.alert('Upload Failed', 'Could not update profile picture. Please try again.');
+    }
+  };
 
   // Animation values
   const avatarGlow = useSharedValue(1);
@@ -116,19 +147,42 @@ export default function ProfileDetails() {
           riderService.getProfile().catch(() => null),
           kycService.getStatus().catch(() => null),
         ]);
+
         if (profile) {
-          setPersonalData((prev: any) => ({
-            ...(prev ?? {}),
-            fullName: profile.name ?? prev?.fullName ?? '',
-            mobile: profile.phone ?? prev?.mobile ?? '',
-            email: profile.email ?? prev?.email ?? '',
-            gender: profile.gender ?? prev?.gender ?? '',
-            dob: profile.dateOfBirth ?? prev?.dob ?? '',
-          }));
+          setPersonalData((prev: any) => {
+            const birthDate = profile.dateOfBirth || prev?.dob || prev?.dateOfBirth;
+            let computedAge = prev?.age || '-';
+            
+            if (birthDate) {
+              const [y, m, d] = birthDate.split('-').map(Number);
+              const today = new Date();
+              let age = today.getFullYear() - y;
+              if (today.getMonth() + 1 < m || (today.getMonth() + 1 === m && today.getDate() < d)) {
+                age -= 1;
+              }
+              computedAge = String(age);
+            }
+
+            return {
+              ...(prev ?? {}),
+              fullName: profile.name ?? prev?.fullName ?? '',
+              mobile: profile.phone ?? prev?.mobile ?? '',
+              email: profile.email ?? prev?.email ?? '',
+              gender: profile.gender ?? prev?.gender ?? '',
+              dob: birthDate ?? '',
+              age: computedAge,
+              bloodGroup: (profile as any).bloodGroup ?? prev?.bloodGroup ?? '-',
+              alternativePhone: (profile as any).alternativePhone ?? prev?.alternativePhone ?? '',
+              address: (profile as any).address ?? prev?.address ?? '',
+              city: (profile as any).city ?? prev?.city ?? '',
+              pincode: (profile as any).pincode ?? prev?.pincode ?? '',
+            };
+          });
+
           // Live stats — never hardcoded.
-          const ratingVal = typeof profile.rating === 'number' && profile.rating > 0
+          const ratingVal = typeof profile.rating === 'number'
             ? profile.rating.toFixed(1)
-            : '—';
+            : '0.0';
           const tripsVal = typeof profile.totalDeliveries === 'number'
             ? profile.totalDeliveries.toLocaleString('en-IN')
             : '—';
@@ -136,6 +190,7 @@ export default function ProfileDetails() {
           const idTail = (profile.id || profile.phone || '').replace(/\D/g, '').slice(-4) || '';
           setStats({ rating: ratingVal, trips: tripsVal, tenure: tenureVal, riderId: idTail });
         }
+
         if (kyc?.subCategory === 'student' || kyc?.subCategory === 'disabled') {
           setUserCategory(kyc.subCategory as any);
         }
@@ -191,13 +246,17 @@ export default function ProfileDetails() {
                  <View style={styles.pulseDot} />
                  <Text style={styles.statusBadgeText}>IDENTITY VERIFIED</Text>
               </BlurView>
-              <TouchableOpacity style={styles.settingsBtn}>
+              <TouchableOpacity style={styles.settingsBtn} onPress={() => router.push('/settings')}>
                  <MaterialCommunityIcons name="cog-outline" size={24} color="#FFF" />
               </TouchableOpacity>
             </View>
 
             <Animated.View entering={FadeInDown.delay(200)} style={styles.heroMain}>
-              <View style={styles.avatarWrapper}>
+              <TouchableOpacity 
+                activeOpacity={0.9} 
+                onPress={() => setShowImageOptions(true)}
+                style={styles.avatarWrapper}
+              >
                 <Animated.View style={[styles.glowRing, animatedGlowStyle]} />
                 <View style={styles.avatarContainer}>
                   {profileImage ? (
@@ -209,9 +268,9 @@ export default function ProfileDetails() {
                   )}
                 </View>
                 <View style={styles.verifiedCheck}>
-                   <Ionicons name="checkmark-sharp" size={12} color="#FFF" />
+                   <Ionicons name="camera" size={12} color="#FFF" />
                 </View>
-              </View>
+              </TouchableOpacity>
               
               <Text style={styles.heroTitle}>{personalData?.fullName || personalData?.name || riderName}</Text>
               <View style={styles.idBadge}>
@@ -247,12 +306,27 @@ export default function ProfileDetails() {
                 color={PRIMARY_BLUE}
                 bgColor={cardColor}
                 borderColor={borderColor}
-                onEdit={() => router.push('/kyc/personal')}
+                onEdit={() => router.push('/kyc/personal?from=profile')}
              >
                 <InfoRow label="Mobile Number" value={personalData?.mobile || '-'} />
-                <InfoRow label="Email Address" value={personalData?.email || '-'} />
+                <InfoRow label="Email Address" value={personalData?.email?.split('@')[0] || '-'} />
                 <InfoRow label="Gender / Age" value={`${personalData?.gender?.toUpperCase() || '-'} • ${personalData?.age || '-'} Yrs`} />
                 <InfoRow label="Blood Group" value={personalData?.bloodGroup || '-'} />
+                <InfoRow label="Emergency Contact" value={personalData?.alternativePhone || '-'} />
+                
+                {/* NEW CLEAN ADDRESS BLOCK */}
+                <View style={styles.addressBlock}>
+                   <View style={styles.addressHeader}>
+                      <Ionicons name="home-outline" size={14} color={COLORS.slate[400]} />
+                      <Text style={styles.addressLabel}>RESIDENTIAL ADDRESS</Text>
+                   </View>
+                   <Text style={[styles.addressValue, { color: textColor }]}>
+                      {personalData?.address || '-'}
+                   </Text>
+                   <Text style={[styles.addressSubValue, { color: subtextColor }]}>
+                      {personalData?.city ? `${personalData.city}, ${personalData.pincode || ''}` : '-'}
+                   </Text>
+                </View>
              </ModernSectionCard>
           </Animated.View>
 
@@ -299,7 +373,58 @@ export default function ProfileDetails() {
           </View>
         </View>
       </ScrollView>
+
+      {/* PHOTO SELECTION MODAL */}
+      <Modal
+        visible={showImageOptions}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowImageOptions(false)}
+      >
+        <TouchableWithoutFeedback onPress={() => setShowImageOptions(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableWithoutFeedback>
+              <View style={[styles.modalContent, { backgroundColor: cardColor }]}>
+                <View style={styles.modalHeader}>
+                  <Text style={[styles.modalTitle, { color: textColor }]}>Update Profile Picture</Text>
+                  <TouchableOpacity onPress={() => setShowImageOptions(false)}>
+                    <Ionicons name="close-circle" size={24} color={subtextColor} />
+                  </TouchableOpacity>
+                </View>
+                
+                <View style={styles.modalOptions}>
+                  <TouchableOpacity 
+                    style={[styles.modalOption, { borderBottomColor: borderColor, borderBottomWidth: 1 }]}
+                    onPress={() => handleUpdatePhoto(true)}
+                  >
+                    <View style={[styles.optionIcon, { backgroundColor: '#EEF2FF' }]}>
+                      <Ionicons name="camera" size={22} color={PRIMARY_BLUE} />
+                    </View>
+                    <View>
+                      <Text style={[styles.optionText, { color: textColor }]}>Take a Photo</Text>
+                      <Text style={[styles.optionSub, { color: subtextColor }]}>Use your camera to snap a new one</Text>
+                    </View>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity 
+                    style={styles.modalOption}
+                    onPress={() => handleUpdatePhoto(false)}
+                  >
+                    <View style={[styles.optionIcon, { backgroundColor: '#F0FDF4' }]}>
+                      <Ionicons name="images" size={22} color="#10B981" />
+                    </View>
+                    <View>
+                      <Text style={[styles.optionText, { color: textColor }]}>Choose from Gallery</Text>
+                      <Text style={[styles.optionSub, { color: subtextColor }]}>Pick an existing photo from your device</Text>
+                    </View>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </TouchableWithoutFeedback>
           </View>
+        </TouchableWithoutFeedback>
+      </Modal>
+    </View>
   );
 }
 
@@ -410,9 +535,44 @@ const styles = StyleSheet.create({
   iconHole: { width: 40, height: 40, borderRadius: 12, justifyContent: 'center', alignItems: 'center' },
   cardTitle: { fontSize: 11, fontWeight: '900', letterSpacing: 1.5 },
   cardBody: { gap: 16 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  infoRowLabel: { fontSize: 13, fontWeight: '600', color: '#94A3B8' },
-  infoRowValue: { fontSize: 14, fontWeight: '800', color: '#1E293B' },
+  infoRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'flex-start', // Align to top in case of wrapping
+    gap: 15,
+    marginBottom: 4,
+  },
+  infoRowLabel: { 
+    fontSize: 13, 
+    fontWeight: '600', 
+    color: '#94A3B8',
+    flexShrink: 0, // Label stays on one line if possible
+  },
+  infoRowValue: { 
+    fontSize: 14, 
+    fontWeight: '800', 
+    color: '#1E293B',
+    flex: 1, // Value takes up remaining space
+    textAlign: 'right',
+  },
   footerNote: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 10, opacity: 0.6 },
   footerText: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
+  
+  // Address Block Styles
+  addressBlock: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.05)' },
+  addressHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  addressLabel: { fontSize: 9, fontWeight: '900', color: COLORS.slate[400], letterSpacing: 1 },
+  addressValue: { fontSize: 14, fontWeight: '700', lineHeight: 20 },
+  addressSubValue: { fontSize: 12, fontWeight: '600', marginTop: 2 },
+
+  // Modal Styles
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  modalContent: { borderTopLeftRadius: 35, borderTopRightRadius: 35, padding: 30, paddingBottom: 50, elevation: 20, shadowColor: '#000', shadowOffset: { width: 0, height: -10 }, shadowOpacity: 0.1, shadowRadius: 20 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
+  modalTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
+  modalOptions: { gap: 10 },
+  modalOption: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, gap: 15 },
+  optionIcon: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  optionText: { fontSize: 16, fontWeight: '800' },
+  optionSub: { fontSize: 12, fontWeight: '600' },
 });

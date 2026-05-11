@@ -11,6 +11,12 @@
  * need updates.
  */
 import * as ExpoLocation from 'expo-location';
+import apiClient from '../client';
+
+export const LOCATION_ENDPOINTS = {
+  OPERATING_ZONES: '/api/driver/location/operating-zones',
+  HEATMAP: '/api/driver/location/heatmap',
+} as const;
 
 export interface Geocode {
   formattedAddress: string;
@@ -43,6 +49,11 @@ const EMPTY_GEOCODE: Geocode = {
   pincode: null,
 };
 
+interface Envelope<T> {
+  success: true;
+  data: T;
+}
+
 export const locationService = {
   async reverseGeocode(lat: number, lng: number): Promise<Geocode> {
     try {
@@ -64,11 +75,25 @@ export const locationService = {
     return EMPTY_GEOCODE;
   },
 
-  async listOperatingZones(_city = 'bengaluru'): Promise<OperatingZone[]> {
-    return [];
+  async listOperatingZones(city = 'bengaluru'): Promise<OperatingZone[]> {
+    try {
+      const { data } = await apiClient.get<Envelope<OperatingZone[]>>(LOCATION_ENDPOINTS.OPERATING_ZONES, {
+        params: { city },
+      });
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
   },
 
-  async getHeatmap(_args: { city?: string; bounds?: string } = {}): Promise<HeatmapPoint[]> {
-    return [];
+  async getHeatmap(args: { city?: string; bounds?: string } = {}): Promise<HeatmapPoint[]> {
+    try {
+      const { data } = await apiClient.get<Envelope<HeatmapPoint[]>>(LOCATION_ENDPOINTS.HEATMAP, {
+        params: { city: args.city ?? 'bengaluru', bounds: args.bounds },
+      });
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
   },
 };

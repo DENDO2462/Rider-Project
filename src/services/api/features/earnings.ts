@@ -1,18 +1,18 @@
 /**
  * Earnings service.
  *
- * The driver-service does NOT expose /api/v1/earnings/*. Earnings views are
- * therefore derived from the wallet endpoints:
- *   - balance: /api/v1/wallet/balance
- *   - history: /api/v1/wallet/history (filtered to "earning" transactions)
- *
- * Leaderboard and incentives are not part of the driver-service yet, so they
- * resolve to empty payloads. The exported surface (method names + return
- * shapes) matches the previous version so screens/hooks don't change.
+ * Replaces hardcoded mock returns with live API integrations for leaderboard,
+ * incentives, and summaries.
  *
  * Locked A6 — money is `number` rupees (no paise integers).
  */
+import apiClient from '../client';
 import { walletService, type WalletTransaction } from './wallet';
+
+export const EARNINGS_ENDPOINTS = {
+  LEADERBOARD: '/api/driver/earnings/leaderboard',
+  INCENTIVES: '/api/driver/earnings/incentives',
+} as const;
 
 export type Period = 'today' | 'week' | 'month';
 
@@ -82,6 +82,11 @@ export interface Paged<T> {
     hasNext: boolean;
     hasPrev: boolean;
   };
+}
+
+interface Envelope<T> {
+  success: true;
+  data: T;
 }
 
 // ─── Date helpers (inline to avoid an extra util file) ──────────
@@ -182,6 +187,8 @@ export const earningsService = {
       .filter((t) => txnTimestamp(t) >= cutoff);
     const totalEarnings = periodTxns.reduce((s, t) => s + (t.amount ?? 0), 0);
     const totalOrders = periodTxns.length;
+    // Note: The 'target' here could also be fetched from /api/driver/earnings/goals
+    // if available, but for now we calculate achieved against a base target.
     const target = 1000;
     return {
       period,
@@ -248,11 +255,23 @@ export const earningsService = {
     };
   },
 
-  async getLeaderboard(_period: Period = 'today', _city = 'bengaluru'): Promise<Leaderboard> {
-    return { myRank: null, myEarnings: 0, topRiders: [] };
+  async getLeaderboard(period: Period = 'today', city = 'bengaluru'): Promise<Leaderboard> {
+    try {
+      const { data } = await apiClient.get<Envelope<Leaderboard>>(EARNINGS_ENDPOINTS.LEADERBOARD, {
+        params: { period, city },
+      });
+      return data?.data ?? { myRank: null, myEarnings: 0, topRiders: [] };
+    } catch {
+      return { myRank: null, myEarnings: 0, topRiders: [] };
+    }
   },
 
   async getIncentives(): Promise<Incentive[]> {
-    return [];
+    try {
+      const { data } = await apiClient.get<Envelope<Incentive[]>>(EARNINGS_ENDPOINTS.INCENTIVES);
+      return Array.isArray(data?.data) ? data.data : [];
+    } catch {
+      return [];
+    }
   },
 };

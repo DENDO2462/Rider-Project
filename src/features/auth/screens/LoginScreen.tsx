@@ -11,10 +11,11 @@ import {
   TouchableWithoutFeedback,
   TouchableOpacity,
   View,
-  Dimensions,
-  Animated,
   ActivityIndicator,
-  KeyboardAvoidingView
+  KeyboardAvoidingView,
+  Modal,
+  Animated,
+  Dimensions as RNDimensions
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -25,7 +26,6 @@ import { COLORS, TYPOGRAPHY, SHADOWS } from '@/shared/theme';
 import { Input } from '@/shared/components/ui/Input';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { authService } from '@/services/api/features/auth';
-
 const PRIMARY_BLUE = '#1800ad';
 
 import { Alert } from 'react-native';
@@ -35,6 +35,7 @@ export default function LoginScreen() {
   const { t } = useTranslation();
   const [currentSlide, setCurrentSlide] = useState(0);
   const [phone, setPhone] = useState('');
+  const [showOtpModal, setShowOtpModal] = useState(false);
   const shiftAnim = useRef(new Animated.Value(0)).current;
 
   const SLIDES = [
@@ -95,22 +96,15 @@ export default function LoginScreen() {
     if (phone.length === 10) {
       setIsLoading(true);
       try {
-        const response = await authService.login(phone);
-        if (response.success) {
-          // Show alert instead of broken notification
-          Alert.alert(
-            "Code Sent",
-            `A verification code has been sent to +91 ${phone}`
-          );
-
-          await AsyncStorage.setItem('@temp_phone', phone);
-          router.push('/otp');
-        } else {
-          alert(response.message || 'Login failed');
-        }
+        // Persist the phone for the OTP screen first so the next screen
+        // always knows which number it's verifying.
+        await AsyncStorage.setItem('@temp_phone', phone);
+        // Dispatch a 6-digit OTP via the real send-otp endpoint.
+        await authService.sendOtp(phone);
+        setShowOtpModal(true);
       } catch (error: any) {
         console.error('Login error:', error);
-        alert(error.message || 'Network error. Please try again.');
+        alert(error?.message || 'Something went wrong. Please try again.');
       } finally {
         setIsLoading(false);
       }
@@ -214,6 +208,39 @@ export default function LoginScreen() {
           </TouchableWithoutFeedback>
         </Animated.View>
       </KeyboardAvoidingView>
+
+      {/* 🛡️ PREMIUM NOTIFICATION MODAL */}
+      <Modal
+        visible={showOtpModal}
+        transparent
+        animationType="fade"
+      >
+        <View style={styles.modalOverlay}>
+          <Animated.View style={styles.modalCard}>
+            <View style={styles.modalIconBox}>
+              <MaterialCommunityIcons name="shield-check" size={32} color="#FFF" />
+            </View>
+            <Text style={styles.modalTitle}>Security Check</Text>
+            <Text style={styles.modalSub}>
+              A 6-digit verification code has been dispatched to your device.
+            </Text>
+            <View style={styles.modalPhoneBox}>
+              <Text style={styles.modalPhoneText}>+91 {phone}</Text>
+            </View>
+            <TouchableOpacity 
+              style={styles.modalBtn} 
+              onPress={() => {
+                setShowOtpModal(false);
+                router.push('/otp');
+              }}
+            >
+              <LinearGradient colors={['#1800ad', '#2563EB']} style={styles.modalBtnGrad}>
+                <Text style={styles.modalBtnText}>CONTINUE</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </Animated.View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -389,5 +416,77 @@ const styles = StyleSheet.create({
     color: '#94A3B8',
     letterSpacing: 1,
     textTransform: 'uppercase',
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 25,
+  },
+  modalCard: {
+    width: '100%',
+    backgroundColor: '#FFF',
+    borderRadius: 24,
+    padding: 30,
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 20 },
+    shadowOpacity: 0.4,
+    shadowRadius: 30,
+    elevation: 24,
+  },
+  modalIconBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: PRIMARY_BLUE,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  modalTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: '#0F172A',
+    marginBottom: 8,
+  },
+  modalSub: {
+    fontSize: 14,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 20,
+    fontWeight: '600',
+    marginBottom: 20,
+  },
+  modalPhoneBox: {
+    backgroundColor: '#F1F5F9',
+    paddingVertical: 10,
+    paddingHorizontal: 20,
+    borderRadius: 12,
+    marginBottom: 30,
+  },
+  modalPhoneText: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: PRIMARY_BLUE,
+    letterSpacing: 1,
+  },
+  modalBtn: {
+    width: '100%',
+    height: 56,
+    borderRadius: 16,
+    overflow: 'hidden',
+  },
+  modalBtnGrad: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalBtnText: {
+    color: '#FFF',
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: 1,
   },
 });

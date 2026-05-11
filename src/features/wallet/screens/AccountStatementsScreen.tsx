@@ -8,7 +8,9 @@ import {
   Dimensions,
   Share,
   ActivityIndicator,
+  Alert,
 } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -52,14 +54,34 @@ export default function AccountStatements() {
   })), [items]);
 
   const handleDownload = async (item: any) => {
-    try {
-      await Share.share({
-        message: `Account Statement for ${item.month}\nAmount: ${item.amount}\nPeriod: ${item.period}${item.downloadUrl ? `\n${item.downloadUrl}` : ''}`,
-        title: `Statement ${item.month}`,
-      });
-    } catch (error) {
-      console.error('Share Error:', error);
-    }
+    const openPdf = async () => {
+      if (item.downloadUrl) {
+        await WebBrowser.openBrowserAsync(item.downloadUrl);
+      } else {
+        Alert.alert('Not Available', 'The PDF for this statement is still being generated.');
+      }
+    };
+
+    const shareSummary = async () => {
+      try {
+        await Share.share({
+          message: `Account Statement Summary - ${item.month}\nAmount: ${item.amount}\nPeriod: ${item.period}${item.downloadUrl ? `\nLink: ${item.downloadUrl}` : ''}`,
+          title: `Statement ${item.month}`,
+        });
+      } catch (error) {
+        console.error('Share Error:', error);
+      }
+    };
+
+    Alert.alert(
+      `Statement: ${item.month}`,
+      'Select an action for this account statement.',
+      [
+        { text: 'View PDF Statement', onPress: openPdf },
+        { text: 'Share Summary', onPress: shareSummary },
+        { text: 'Cancel', style: 'cancel' },
+      ]
+    );
   };
 
   return (

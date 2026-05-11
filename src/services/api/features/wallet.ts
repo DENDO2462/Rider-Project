@@ -1,18 +1,19 @@
 /**
- * Wallet service — wraps /api/v1/wallet/*.
+ * Wallet service — wraps the driver-service /api/driver/wallet/* endpoints.
  * Locked A6 — money is `number` rupees (no paise integers).
  */
 import apiClient from '../client';
 
 export const WALLET_ENDPOINTS = {
-  BALANCE: '/api/v1/wallet/balance',
-  HISTORY: '/api/v1/wallet/history',
-  CASH_IN_HAND: '/api/v1/wallet/cash-in-hand',
-  CASH_RECONCILE: '/api/v1/wallet/cash-in-hand/reconcile',
-  BANK_ACCOUNTS: '/api/v1/wallet/bank-accounts',
-  WITHDRAW: '/api/v1/wallet/withdraw',
-  ALLOWANCE: '/api/v1/wallet/allowance',
-  STATEMENTS: '/api/v1/wallet/statements',
+  BALANCE: '/api/driver/wallet/balance',
+  HISTORY: '/api/driver/wallet/history',
+  CASH_IN_HAND: '/api/driver/wallet/cash-in-hand',
+  CASH_RECONCILE: '/api/driver/wallet/cash-in-hand/reconcile',
+  CASH_PAYMENT_INITIATE: '/api/driver/wallet/cash-in-hand/initiate-payment',
+  BANK_ACCOUNTS: '/api/driver/wallet/bank-accounts',
+  WITHDRAW: '/api/driver/wallet/withdraw',
+  ALLOWANCE: '/api/driver/wallet/allowance',
+  STATEMENTS: '/api/driver/wallet/statements',
 } as const;
 
 export interface WalletBalance {
@@ -152,6 +153,10 @@ export const walletService = {
   },
   async reconcileCashInHand(args: { amount: number; method: 'hub_deposit' | 'upi_transfer' | 'admin_adjustment'; reference?: string }): Promise<CashInHand> {
     const { data } = await apiClient.post<Envelope<CashInHand>>(WALLET_ENDPOINTS.CASH_RECONCILE, args);
+    return data.data;
+  },
+  async initiateCashInHandPayment(args: { amount: number; method: 'upi' | 'card' | 'app' }): Promise<{ orderId: string; paymentSessionId: string; paymentUrl: string }> {
+    const { data } = await apiClient.post<Envelope<{ orderId: string; paymentSessionId: string; paymentUrl: string }>>(WALLET_ENDPOINTS.CASH_PAYMENT_INITIATE, args);
     return data.data;
   },
   async getBankAccounts(): Promise<BankAccount[]> {

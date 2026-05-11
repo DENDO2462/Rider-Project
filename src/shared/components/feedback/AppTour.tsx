@@ -22,6 +22,7 @@ import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Defs, Mask as SvgMask, Rect, Circle } from 'react-native-svg';
 import { useFocusEffect } from 'expo-router';
+import { useThemeColor } from '@/shared/hooks/use-theme-color';
 
 const { width, height } = Dimensions.get('window');
 const PRIMARY_BLUE = '#1800ad';
@@ -79,59 +80,13 @@ export default function AppTour() {
     startTour, 
     stopTour,
     nextStep,
-    prevStep,
-    scrollRef,
-    currentScrollY
+    prevStep
   } = useTourStore();
 
-  const [layout, setLayout] = React.useState({ x: 0, y: 0, w: 0, h: 0 });
-
-  React.useEffect(() => {
-    if (status === 'active' && steps[stepIdx]?.targetRef?.current) {
-      const target = steps[stepIdx].targetRef.current;
-      const step = steps[stepIdx];
-
-      // ABSOLUTELY STABLE Auto-scroll logic (No measureLayout!)
-      if (scrollRef?.current) {
-        setTimeout(() => {
-          try {
-            const scrollView = scrollRef.current;
-            const currentTarget = steps[stepIdx]?.targetRef?.current;
-            
-            if (currentTarget && scrollView && currentTarget.measureInWindow && scrollView.measureInWindow) {
-              currentTarget.measureInWindow((tx: number, ty: number, tw: number, th: number) => {
-                scrollView.measureInWindow((sx: number, sy: number, sw: number, sh: number) => {
-                  // If target is outside the viewport (with safety margins)
-                  if (ty < sy + 100 || ty + th > sy + sh - 100) {
-                    const targetRelativeY = ty - sy;
-                    const newY = currentScrollY + targetRelativeY - 150;
-                    
-                    if (scrollView.scrollTo) {
-                      scrollView.scrollTo({ 
-                        y: Math.max(0, newY), 
-                        animated: true 
-                      });
-                    }
-                  }
-                });
-              });
-            }
-          } catch (e) {
-            console.warn('Tour scroll calculation failed', e);
-          }
-        }, 100);
-      }
-
-      // Main layout measurement for spotlight
-      setTimeout(() => {
-        if (!target || !target.measureInWindow) return;
-        target.measureInWindow((x: number, y: number, w: number, h: number) => {
-          const p = step.padding ?? 5;
-          setLayout({ x: x - p, y: y - p, w: w + p * 2, h: h + p * 2 });
-        });
-      }, 600); // Allow time for scroll to settle
-    }
-  }, [status, stepIdx, steps, scrollRef, currentScrollY]);
+  const cardColor = useThemeColor({}, 'card');
+  const textColor = useThemeColor({}, 'text');
+  const subtextColor = useThemeColor({}, 'subtext');
+  const borderColor = useThemeColor({}, 'border');
 
   if (status === 'idle') return null;
 
@@ -142,47 +97,34 @@ export default function AppTour() {
         ? Feather 
         : Ionicons;
     
-    return <IconComponent name={step.icon || 'star'} size={40} color={PRIMARY_BLUE} />;
+    return <IconComponent name={step.icon || 'star'} size={50} color={PRIMARY_BLUE} />;
   };
 
   return (
-    <Modal transparent visible={status === 'welcome' || status === 'active'} animationType="none">
+    <Modal transparent visible={status === 'welcome' || status === 'active'} animationType="fade">
       <View style={styles.overlay}>
-        {/* BACKGROUND DIMMER */}
-        {status === 'welcome' && (
-          <Animated.View 
-            entering={FadeIn} 
-            exiting={FadeOut} 
-            style={StyleSheet.absoluteFillObject}
-          >
-            <BlurView intensity={20} tint="dark" style={StyleSheet.absoluteFillObject} />
-            <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
-          </Animated.View>
-        )}
-
-        {status === 'active' && (
-          <SpotlightMask 
-            visible={true}
-            x={layout.x}
-            y={layout.y}
-            w={layout.w}
-            h={layout.h}
-          />
-        )}
+        {/* BACKGROUND DIMMER - Works for both Welcome and Active steps */}
+        <Animated.View 
+          entering={FadeIn} 
+          exiting={FadeOut} 
+          style={StyleSheet.absoluteFillObject}
+        >
+          <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFillObject} />
+          <View style={[StyleSheet.absoluteFillObject, { backgroundColor: 'rgba(0,0,0,0.6)' }]} />
+        </Animated.View>
 
         {/* WELCOME CARD */}
         {status === 'welcome' && (
           <Animated.View 
             entering={ZoomIn.duration(400)} 
             exiting={FadeOut}
-            style={styles.welcomeCard}
+            style={[styles.welcomeCard, { backgroundColor: cardColor }]}
           >
             <TouchableOpacity style={styles.closeBtn} onPress={stopTour}>
               <Ionicons name="close-circle" size={28} color="#CBD5E1" />
             </TouchableOpacity>
 
             <View style={styles.illustrationContainer}>
-              {/* Using a placeholder illustration icon as seen in image */}
               <View style={styles.illustrationCircle}>
                 <LinearGradient
                   colors={PRIMARY_GRADIENT}
@@ -192,14 +134,14 @@ export default function AppTour() {
               </View>
             </View>
 
-            <Text style={styles.welcomeTitle}>Seen what's new?</Text>
-            <Text style={styles.welcomeDesc}>
-              Take a quick tour to explore what's new. If you want to explore later, you can find this under Support, in Settings.
+            <Text style={[styles.welcomeTitle, { color: textColor }]}>Explore what's new!</Text>
+            <Text style={[styles.welcomeDesc, { color: subtextColor }]}>
+              Take a quick 1-minute tour to see how we've improved your experience.
             </Text>
 
             <View style={styles.welcomeFooter}>
               <TouchableOpacity onPress={stopTour}>
-                <Text style={styles.laterText}>Show me later</Text>
+                <Text style={styles.laterText}>Maybe later</Text>
               </TouchableOpacity>
               <TouchableOpacity onPress={startTour}>
                 <LinearGradient 
@@ -207,34 +149,30 @@ export default function AppTour() {
                   start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
                   style={styles.startBtn}
                 >
-                  <Text style={styles.startBtnText}>Let's go!</Text>
+                  <Text style={styles.startBtnText}>Start Tour</Text>
                 </LinearGradient>
               </TouchableOpacity>
             </View>
           </Animated.View>
         )}
 
-        {/* ACTIVE TOUR STEP */}
+        {/* ACTIVE TOUR STEP - Simplified Center Card */}
         {status === 'active' && steps[stepIdx] && (
           <Animated.View 
-            entering={FadeIn} 
-            style={[
-              styles.stepCardContainer,
-              layout.y < height / 2 ? { bottom: 50 } : { top: 100 }
-            ]}
+            entering={ZoomIn.duration(300)} 
+            style={styles.stepCardContainer}
           >
-            <View style={styles.stepCard}>
+            <View style={[styles.stepCard, { backgroundColor: cardColor, borderColor: borderColor }]}>
               <TouchableOpacity style={styles.miniCloseBtn} onPress={stopTour}>
                 <Ionicons name="close" size={20} color="#94A3B8" />
               </TouchableOpacity>
-              <View style={styles.stepIconRow}>
-                <View style={styles.miniIconCircle}>
+              
+              <View style={styles.stepMainContent}>
+                <View style={styles.largeIconCircle}>
                    {renderIcon(steps[stepIdx])}
                 </View>
-                <View style={styles.stepTextContainer}>
-                  <Text style={styles.stepTitle}>{steps[stepIdx].title}</Text>
-                  <Text style={styles.stepDesc}>{steps[stepIdx].desc}</Text>
-                </View>
+                <Text style={[styles.stepTitle, { color: textColor }]}>{steps[stepIdx].title}</Text>
+                <Text style={[styles.stepDesc, { color: subtextColor }]}>{steps[stepIdx].desc}</Text>
               </View>
 
               <View style={styles.stepFooter}>
@@ -352,14 +290,13 @@ const styles = StyleSheet.create({
   },
 
   stepCardContainer: {
-    position: 'absolute',
-    width: width * 0.9,
+    width: width * 0.85,
     zIndex: 100,
   },
   stepCard: {
     backgroundColor: '#FFF',
-    borderRadius: 24,
-    padding: 20,
+    borderRadius: 30,
+    padding: 25,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.15,
@@ -370,37 +307,37 @@ const styles = StyleSheet.create({
   },
   miniCloseBtn: {
     position: 'absolute',
-    top: 12,
-    right: 12,
+    top: 15,
+    right: 15,
     zIndex: 1,
   },
-  stepIconRow: {
-    flexDirection: 'row',
+  stepMainContent: {
+    alignItems: 'center',
+    marginBottom: 25,
+    marginTop: 10,
+  },
+  largeIconCircle: {
+    width: 90,
+    height: 90,
+    borderRadius: 25,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 20,
   },
-  miniIconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 15,
-    backgroundColor: '#FEF2F2',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 15,
-  },
-  stepTextContainer: {
-    flex: 1,
-  },
   stepTitle: {
-    fontSize: 18,
+    fontSize: 22,
     fontWeight: '900',
     color: '#1E293B',
-    marginBottom: 4,
+    marginBottom: 8,
+    textAlign: 'center',
   },
   stepDesc: {
-    fontSize: 13,
+    fontSize: 14,
     color: '#64748B',
-    lineHeight: 18,
+    lineHeight: 20,
+    textAlign: 'center',
+    paddingHorizontal: 10,
   },
   stepFooter: {
     flexDirection: 'row',

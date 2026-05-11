@@ -5,7 +5,8 @@ import {
   StyleSheet, 
   TouchableOpacity, 
   ScrollView, 
-  Dimensions 
+  Dimensions,
+  ActivityIndicator
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,6 +25,26 @@ export default function PrivacyPolicy() {
   const router = useRouter();
   const { t } = useTranslation();
 
+  const [content, setContent] = React.useState('');
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const { supportService } = await import('@/services/api/features/support');
+        const text = await supportService.getPrivacyPolicy();
+        if (!cancelled) setContent(text);
+      } catch (e) {
+        if (__DEV__) console.warn('Privacy fetch failed:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // Theme support
   const bgColor = useThemeColor({}, 'background');
   const textColor = useThemeColor({}, 'text');
@@ -32,13 +53,6 @@ export default function PrivacyPolicy() {
   const cardColor = useThemeColor({}, 'card');
   const { darkMode } = useSettings();
   const isDark = darkMode;
-
-  const sections = [
-    { title: t('privacy.section1_title'), content: t('privacy.section1_content'), icon: 'database-search-outline' },
-    { title: t('privacy.section2_title'), content: t('privacy.section2_content'), icon: 'shield-lock-outline' },
-    { title: t('privacy.section3_title'), content: t('privacy.section3_content'), icon: 'share-variant-outline' },
-    { title: t('privacy.section4_title'), content: t('privacy.section4_content'), icon: 'account-cog-outline' },
-  ];
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
@@ -82,21 +96,22 @@ export default function PrivacyPolicy() {
              </Text>
           </Animated.View>
 
-          {sections.map((sec, index) => (
+          {loading ? (
+             <View style={{ paddingVertical: 50, alignItems: 'center' }}>
+                <ActivityIndicator size="large" color={PRIMARY_BLUE} />
+             </View>
+          ) : content ? (
             <Animated.View 
-              key={index} 
-              entering={FadeInDown.delay(300 + index * 100)} 
+              entering={FadeInDown.delay(300)} 
               style={[styles.policySection, { backgroundColor: cardColor, borderColor: borderColor }]}
             >
-              <View style={styles.sectionHeader}>
-                 <View style={styles.iconHole}>
-                    <MaterialCommunityIcons name={sec.icon as any} size={22} color={PRIMARY_BLUE} />
-                 </View>
-                 <Text style={[styles.sectionTitle, { color: textColor }]}>{sec.title}</Text>
-              </View>
-              <Text style={[styles.sectionBody, { color: subtextColor }]}>{sec.content}</Text>
+              <Text style={[styles.sectionBody, { color: subtextColor }]}>{content}</Text>
             </Animated.View>
-          ))}
+          ) : (
+            <View style={{ paddingVertical: 50, alignItems: 'center' }}>
+               <Text style={{ color: subtextColor, fontWeight: '700' }}>Privacy Policy content is currently unavailable.</Text>
+            </View>
+          )}
 
           <View style={styles.complianceBox}>
              <MaterialCommunityIcons name="check-decagram" size={20} color="#10B981" />

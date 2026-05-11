@@ -12,10 +12,11 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { orderService, type RejectReason } from '@/services/api/features/orders';
+import { orderService, type ActiveOrder, type RejectReason } from '@/services/api/features/orders';
 import socketClient, { type OrderRequestPayload } from '@/services/socket/socketClient';
 import { useSocketEvent } from '@/services/socket/useSocketEvent';
 import { triggerOrderAlert, stopOrderAlert } from '@/services/notifications/orderAlert';
+import { setActiveOrderHandoff } from '@/features/orders/state/activeOrderHandoff';
 
 interface UseDeliveryRequestResult {
   offer: OrderRequestPayload | null;
@@ -23,11 +24,13 @@ interface UseDeliveryRequestResult {
   accepting: boolean;
   rejecting: boolean;
   error: string | null;
-  accept: () => Promise<boolean>;
+  accept: () => Promise<AcceptResult>;
   reject: (reason?: RejectReason, note?: string) => Promise<void>;
   /** Manually load from the offer payload — used when the screen is opened directly. */
   setOffer: (offer: OrderRequestPayload | null) => void;
 }
+
+export interface AcceptResult { ok: boolean; order: ActiveOrder | null; }
 
 export function useDeliveryRequest(): UseDeliveryRequestResult {
   const [offer, setOffer] = useState<OrderRequestPayload | null>(null);
@@ -69,18 +72,19 @@ export function useDeliveryRequest(): UseDeliveryRequestResult {
     };
   }, [offer]);
 
-  const accept = useCallback(async (): Promise<boolean> => {
-    if (!offer || accepting) return false;
+  const accept = useCallback(async (): Promise<AcceptResult> => {
+    if (!offer || accepting) return { ok: false, order: null };
     setAccepting(true);
     setError(null);
     void stopOrderAlert();
     try {
-      await orderService.accept(offer.orderId);
-      return true;
+      const order = await orderService.accept(offer.orderId);
+      if (order) setActiveOrderHandoff(order);
+      return { ok: true, order: order ?? null };
     } catch (e: unknown) {
       const msg = (e as { message?: string } | undefined)?.message ?? 'Could not accept order';
       setError(msg);
-      return false;
+      return { ok: false, order: null };
     } finally {
       setAccepting(false);
     }

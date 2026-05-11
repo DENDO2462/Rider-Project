@@ -181,17 +181,6 @@ export default function Settings() {
             </View>
             <View style={[styles.settingRow, { borderBottomColor: borderColor }]}>
               <View style={styles.rowLeft}>
-                <Ionicons name="moon-outline" size={22} color={PRIMARY_BLUE} />
-                <Text style={[styles.rowLabel, { color: textColor }]}>{t('settings.dark_mode')}</Text>
-              </View>
-              <Switch 
-                value={darkMode} 
-                onValueChange={setDarkMode}
-                trackColor={{ false: '#E2E8F0', true: PRIMARY_BLUE }}
-              />
-            </View>
-            <View style={[styles.settingRow, { borderBottomWidth: 0 }]}>
-              <View style={styles.rowLeft}>
                 <Ionicons name="location-outline" size={22} color={PRIMARY_BLUE} />
                 <Text style={[styles.rowLabel, { color: textColor }]}>{t('settings.location')}</Text>
               </View>

@@ -1,8 +1,8 @@
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
   ScrollView,
   BackHandler,
   Image,
@@ -21,6 +21,7 @@ import { ms, vs } from '@/shared/utils/responsive';
 import { Button } from '@/shared/components/ui/Button';
 import { kycService } from '@/services/api/features/kyc';
 import { Alert } from 'react-native';
+import { useAuthStore } from '@/features/auth/state/authStore';
 
 export default function KYCHub() {
   const router = useRouter();
@@ -36,10 +37,26 @@ export default function KYCHub() {
 
   const checkStatus = async () => {
     try {
+      console.log('[ReviewScreen] checkStatus() running — reading AsyncStorage…');
       const personal = await AsyncStorage.getItem('@personal_data');
       const docs = await AsyncStorage.getItem('@document_verification_data');
       const cat = await AsyncStorage.getItem('@kyc_subcategory');
-      
+
+      let personalDone = false;
+      if (personal) {
+        const parsed = JSON.parse(personal);
+        personalDone = !!parsed.completed;
+        console.log('[ReviewScreen] @personal_data parsed.completed =', parsed.completed);
+      } else {
+        console.log('[ReviewScreen] @personal_data is null — never written');
+      }
+
+      let docsDone = false;
+      if (docs) {
+        const parsed = JSON.parse(docs);
+        docsDone = !!parsed.completed;
+      }
+
       let catDone = false;
       if (cat === 'professional') {
         catDone = true;
@@ -57,13 +74,15 @@ export default function KYCHub() {
         }
       }
 
-      setDocStatuses({
-        personal: !!personal,
-        documents: !!docs,
-        category: { done: catDone, type: cat || '' }
-      });
+      const next = {
+        personal: personalDone,
+        documents: docsDone,
+        category: { done: catDone, type: cat || '' },
+      };
+      console.log('[ReviewScreen] computed docStatuses:', next);
+      setDocStatuses(next);
     } catch (e) {
-      console.error(e);
+      console.error('[ReviewScreen] checkStatus error:', e);
     }
   };
 
@@ -94,26 +113,26 @@ export default function KYCHub() {
   const isAllDone = completedSteps === totalSteps;
 
   const DocCard = ({ icon, title, sub, status, onPress }: any) => (
-    <TouchableOpacity 
-      style={styles.card} 
+    <TouchableOpacity
+      style={styles.card}
       onPress={onPress}
       activeOpacity={0.7}
     >
       <View style={[styles.iconContainer, status ? styles.iconSuccess : styles.iconPending]}>
-        <MaterialCommunityIcons 
-          name={icon} 
-          size={24} 
-          color={status ? '#10B981' : COLORS.primary} 
+        <MaterialCommunityIcons
+          name={icon}
+          size={24}
+          color={status ? '#10B981' : COLORS.primary}
         />
       </View>
       <View style={styles.cardContent}>
         <Text style={styles.cardTitle}>{title}</Text>
         <Text style={[styles.cardSub, status && { color: '#10B981' }]}>{sub}</Text>
       </View>
-      <Ionicons 
-        name={status ? "checkmark-circle" : "chevron-forward"} 
-        size={22} 
-        color={status ? '#10B981' : COLORS.slate[300]} 
+      <Ionicons
+        name={status ? "checkmark-circle" : "chevron-forward"}
+        size={22}
+        color={status ? '#10B981' : COLORS.slate[300]}
       />
     </TouchableOpacity>
   );
@@ -130,7 +149,28 @@ export default function KYCHub() {
                 <Ionicons name="chevron-back" size={24} color="#FFF" />
               </TouchableOpacity>
               <Text style={styles.headerTitle}>{t('kyc.hub_title', 'KYC HUB').toUpperCase()}</Text>
-              <View style={{ width: 40 }} />
+              <TouchableOpacity
+                style={styles.logoutButton}
+                onPress={() => {
+                  Alert.alert(
+                    t('profile.logout_confirm_title', 'Log Out'),
+                    t('profile.logout_confirm_sub', 'Are you sure you want to exit?'),
+                    [
+                      { text: t('common.cancel', 'Cancel'), style: 'cancel' },
+                      {
+                        text: t('settings.logout', 'Log Out'),
+                        style: 'destructive',
+                        onPress: async () => {
+                          await useAuthStore.getState().logout();
+                          router.replace('/login');
+                        }
+                      }
+                    ]
+                  );
+                }}
+              >
+                <MaterialCommunityIcons name="logout" size={20} color="#FFF" />
+              </TouchableOpacity>
             </View>
 
             <View style={styles.progressSection}>
@@ -152,27 +192,27 @@ export default function KYCHub() {
 
         <Animated.View style={[styles.body, { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }]}>
           <Text style={styles.sectionTitle}>{t('kyc.action_required', 'REQUIRED DOCUMENTS').toUpperCase()}</Text>
-          
-          <DocCard 
-            icon="account-details-outline" 
-            title={t('kyc.personal', 'Personal Information')} 
-            sub={isPersonalDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Requires basic details')} 
+
+          <DocCard
+            icon="account-details-outline"
+            title={t('kyc.personal', 'Personal Information')}
+            sub={isPersonalDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Requires basic details')}
             status={isPersonalDone}
             onPress={() => router.push('/kyc/personal')}
           />
 
-          <DocCard 
-            icon="file-document-outline" 
-            title={t('kyc.document_verification', 'Identity Documents')} 
-            sub={isDocsDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Requires documentation')} 
+          <DocCard
+            icon="file-document-outline"
+            title={t('kyc.document_verification', 'Identity Documents')}
+            sub={isDocsDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Requires documentation')}
             status={isDocsDone}
             onPress={() => router.push('/kyc/document-verification')}
           />
 
-          <DocCard 
-            icon="briefcase-outline" 
-            title={t('kyc.rider_category', 'Employment Category')} 
-            sub={isCategoryDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Select work profile')} 
+          <DocCard
+            icon="briefcase-outline"
+            title={t('kyc.rider_category', 'Employment Category')}
+            sub={isCategoryDone ? t('kyc.status_verified', 'Verified') : t('kyc.action_required', 'Select work profile')}
             status={isCategoryDone}
             onPress={() => router.push('/kyc/category')}
           />
@@ -226,6 +266,7 @@ const styles = StyleSheet.create({
   heroContent: { paddingHorizontal: SPACING.l },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: SPACING.m },
   backButton: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
+  logoutButton: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   headerTitle: { color: '#FFF', fontSize: 16, fontWeight: '900', letterSpacing: 1 },
   progressSection: { marginTop: vs(30) },
   progressInfo: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 12 },

@@ -1,26 +1,31 @@
 /**
- * Auth service — wraps the four /api/v1/auth/* endpoints.
+ * Auth service — wraps the /api/driver/auth/* endpoints.
  *
- * Locked decisions (BACKEND_ALIGNMENT_REVIEW §0):
- *   A1 — OTP is 4 digits
- *   A2 — verify returns { token /* access 3m *\/, refreshToken /* 2d *\/, ... }
+ *   - OTP is 6 digits.
+ *   - send-otp dispatches a fresh code to the rider's primary mobile.
+ *   - verify-otp checks the code and returns an access + refresh token pair
+ *     plus the user envelope.
+ *   - verify response shape: { token (access), refreshToken, ... }
  */
 import apiClient from '../client';
 
+export const OTP_LENGTH = 6;
+
 export const AUTH_ENDPOINTS = {
-  LOGIN: '/api/v1/auth/login',
-  VERIFY: '/api/v1/auth/verify',
-  REFRESH: '/api/v1/auth/refresh',
-  LOGOUT: '/api/v1/auth/logout',
+  SEND_OTP: '/api/driver/auth/send-otp',
+  VERIFY_OTP: '/api/driver/auth/verify-otp',
+  REFRESH: '/api/driver/auth/refresh',
+  LOGOUT: '/api/driver/auth/logout',
+  ME: '/api/driver/auth/me',
 } as const;
 
-export interface LoginResponse {
+export interface SendOtpResponse {
   success: true;
   message?: string;
   data: { expiresIn: number };
 }
 
-export interface VerifyResponseData {
+export interface VerifyOtpResponseData {
   token: string;
   refreshToken: string;
   expiresIn: number;
@@ -35,30 +40,52 @@ export interface VerifyResponseData {
   };
 }
 
-export interface VerifyResponse {
+export interface VerifyOtpResponse {
   success: true;
-  data: VerifyResponseData;
+  data: VerifyOtpResponseData;
 }
 
+// Back-compat aliases for callers that still import the old names.
+export type LoginResponse = SendOtpResponse;
+export type VerifyResponse = VerifyOtpResponse;
+export type VerifyResponseData = VerifyOtpResponseData;
+
 export const authService = {
-  login: async (phone: string): Promise<LoginResponse> => {
-    const { data } = await apiClient.post<LoginResponse>(AUTH_ENDPOINTS.LOGIN, { phone });
+  /**
+   * Send a 6-digit OTP to the supplied primary mobile number.
+   * Hits POST /api/driver/auth/send-otp.
+   */
+  sendOtp: async (phone: string): Promise<SendOtpResponse> => {
+    const { data } = await apiClient.post<SendOtpResponse>(AUTH_ENDPOINTS.SEND_OTP, { phone });
     return data;
   },
 
+  /**
+   * Verify a 6-digit OTP for the supplied primary mobile number.
+   * Hits POST /api/driver/auth/verify-otp.
+   * Returns an access + refresh token pair plus the user envelope.
+   */
+  verifyOtp: async (
+    phone: string,
+    otp: string,
+    consentVersion?: string,
+  ): Promise<VerifyOtpResponse> => {
+    const payload: Record<string, string> = { phone, otp };
+    if (consentVersion) payload.consentVersion = consentVersion;
+    const { data } = await apiClient.post<VerifyOtpResponse>(AUTH_ENDPOINTS.VERIFY_OTP, payload);
+    return data;
+  },
+
+  // Back-compat aliases — older callers still reference these names.
+  login: async (phone: string): Promise<SendOtpResponse> => authService.sendOtp(phone),
   verify: async (
     phone: string,
     otp: string,
     consentVersion?: string,
-  ): Promise<VerifyResponse> => {
-    const payload: Record<string, string> = { phone, otp };
-    if (consentVersion) payload.consentVersion = consentVersion;
-    const { data } = await apiClient.post<VerifyResponse>(AUTH_ENDPOINTS.VERIFY, payload);
-    return data;
-  },
+  ): Promise<VerifyOtpResponse> => authService.verifyOtp(phone, otp, consentVersion),
 
-  refresh: async (refreshToken: string): Promise<VerifyResponse> => {
-    const { data } = await apiClient.post<VerifyResponse>(AUTH_ENDPOINTS.REFRESH, { refreshToken });
+  refresh: async (refreshToken: string): Promise<VerifyOtpResponse> => {
+    const { data } = await apiClient.post<VerifyOtpResponse>(AUTH_ENDPOINTS.REFRESH, { refreshToken });
     return data;
   },
 

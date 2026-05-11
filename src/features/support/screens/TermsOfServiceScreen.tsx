@@ -5,7 +5,8 @@ import {
   StyleSheet, 
   TouchableOpacity, 
   ScrollView, 
-  Dimensions 
+  Dimensions,
+  ActivityIndicator
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -24,6 +25,26 @@ export default function TermsOfService() {
   const router = useRouter();
   const { t } = useTranslation();
 
+  const [content, setContent] = React.useState('');
+  const [loading, setLoading] = React.useState(true);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      try {
+        const { supportService } = await import('@/services/api/features/support');
+        const text = await supportService.getTermsOfService();
+        if (!cancelled) setContent(text);
+      } catch (e) {
+        if (__DEV__) console.warn('Terms fetch failed:', e);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // Theme support
   const bgColor = useThemeColor({}, 'background');
   const textColor = useThemeColor({}, 'text');
@@ -32,13 +53,6 @@ export default function TermsOfService() {
   const cardColor = useThemeColor({}, 'card');
   const { darkMode } = useSettings();
   const isDark = darkMode;
-
-  const sections = [
-    { id: '1', title: t('terms.sections.s1_title'), desc: t('terms.sections.s1_desc'), icon: 'account-check-outline' },
-    { id: '2', title: t('terms.sections.s2_title'), desc: t('terms.sections.s2_desc'), icon: 'shield-airplane-outline' },
-    { id: '3', title: t('terms.sections.s3_title'), desc: t('terms.sections.s3_desc'), icon: 'wallet-outline' },
-    { id: '4', title: t('terms.sections.s4_title'), desc: t('terms.sections.s4_desc'), icon: 'scale-balance' },
-  ];
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
@@ -85,21 +99,22 @@ export default function TermsOfService() {
              </Text>
           </Animated.View>
 
-          {sections.map((sec, index) => (
+          {loading ? (
+             <View style={{ paddingVertical: 50, alignItems: 'center' }}>
+                <ActivityIndicator size="large" color={PRIMARY_BLUE} />
+             </View>
+          ) : content ? (
             <Animated.View 
-              key={sec.id} 
-              entering={FadeInDown.delay(300 + index * 100)} 
+              entering={FadeInDown.delay(300)} 
               style={[styles.legalCard, { backgroundColor: cardColor, borderColor: borderColor }]}
             >
-              <View style={styles.cardHeader}>
-                 <View style={styles.iconBox}>
-                    <MaterialCommunityIcons name={sec.icon as any} size={22} color={PRIMARY_BLUE} />
-                 </View>
-                 <Text style={[styles.cardTitle, { color: textColor }]}>{sec.title}</Text>
-              </View>
-              <Text style={[styles.cardDesc, { color: subtextColor }]}>{sec.desc}</Text>
+              <Text style={[styles.cardDesc, { color: subtextColor }]}>{content}</Text>
             </Animated.View>
-          ))}
+          ) : (
+            <View style={{ paddingVertical: 50, alignItems: 'center' }}>
+               <Text style={{ color: subtextColor, fontWeight: '700' }}>Terms of Service are currently unavailable.</Text>
+            </View>
+          )}
 
           <View style={styles.footerSection}>
              <View style={[styles.divider, { backgroundColor: borderColor }]} />

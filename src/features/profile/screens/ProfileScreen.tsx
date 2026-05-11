@@ -6,7 +6,10 @@ import {
   ScrollView, 
   TouchableOpacity, 
   Modal, 
-  Alert 
+  Alert,
+  Platform,
+  Dimensions,
+  RefreshControl
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -22,6 +25,7 @@ import { COLORS, TYPOGRAPHY, SHADOWS, SPACING } from "@/shared/theme";
 // Feedback
 import { useTourStore } from '@/shared/store/tourStore';
 import { useSpotlightTour } from '@/shared/hooks/useSpotlightTour';
+import { useThemeColor } from '@/shared/hooks/use-theme-color';
 
 // Profile Feature Components & Hooks
 import { useProfileData } from '../hooks/useProfileData';
@@ -47,16 +51,29 @@ export default function ProfileScreen() {
     setShowLogoutModal,
     showMenuModal,
     setShowMenuModal,
+    showPhotoOptions,
+    setShowPhotoOptions,
     handleLogout,
-    handleEditPhoto,
+    handleUpdatePhoto,
   } = useProfileData();
 
-  const { profile } = useRiderProfile();
+  const { profile, refresh: refreshProfile } = useRiderProfile();
+
+  const [refreshing, setRefreshing] = useState(false);
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refreshProfile();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshProfile]);
+
   // Live rating from /rider/profile — falls back to em-dash when the
   // backend hasn't returned a value yet.
-  const rating = typeof profile?.rating === 'number' && profile.rating > 0
+  const ratingVal = typeof profile?.rating === 'number' 
     ? profile.rating.toFixed(1)
-    : '—';
+    : '0.0';
 
   // Precision Refs for Absolute Measurement
   const refs = {
@@ -88,9 +105,14 @@ export default function ProfileScreen() {
       { id: 'menu', title: "Account Control", desc: "Manage your vehicle information, language preferences, and security settings.", icon: "settings-outline", iconType: "Ionicons", targetRef: refs.menu },
     ]);
   }, [tourVisible]);
+  const bgColor = useThemeColor({}, 'background');
+  const textColor = useThemeColor({}, 'text');
+  const subtextColor = useThemeColor({}, 'subtext');
+  const cardColor = useThemeColor({}, 'card');
+  const borderColor = useThemeColor({}, 'border');
 
   return (
-    <SafeAreaView style={styles.container} edges={["bottom"]}>
+    <SafeAreaView style={[styles.container, { backgroundColor: bgColor }]} edges={["bottom"]}>
       <StatusBar style="light" />
 
       <ScrollView
@@ -109,15 +131,23 @@ export default function ProfileScreen() {
           { paddingBottom: tabBarHeight + 30 },
         ]}
         bounces={true}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={[COLORS.primary]}
+          />
+        }
       >
         <View ref={refs.identity}>
           <ProfileHeader 
             onLayout={onLayoutTarget('identity')}
             riderName={riderName}
             kycPhone={kycPhone}
-            rating={rating}
+            rating={ratingVal}
             profileImage={profileImage}
-            onEditPhoto={handleEditPhoto}
+            onEditPhoto={() => setShowPhotoOptions(true)}
             onShowMenu={() => setShowMenuModal(true)}
           />
         </View>
@@ -144,6 +174,57 @@ export default function ProfileScreen() {
         </View>
       </ScrollView>
 
+      {/* PHOTO SELECTION MODAL */}
+      <Modal
+        visible={showPhotoOptions}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowPhotoOptions(false)}
+      >
+        <TouchableOpacity 
+          style={styles.photoModalOverlay} 
+          activeOpacity={1} 
+          onPress={() => setShowPhotoOptions(false)}
+        >
+          <View style={[styles.photoModalContent, { backgroundColor: cardColor }]}>
+            <View style={styles.photoModalHeader}>
+              <Text style={[styles.photoModalTitle, { color: textColor }]}>Update Profile Picture</Text>
+              <TouchableOpacity onPress={() => setShowPhotoOptions(false)}>
+                <Ionicons name="close-circle" size={24} color={subtextColor} />
+              </TouchableOpacity>
+            </View>
+            
+            <View style={styles.photoModalOptions}>
+              <TouchableOpacity 
+                style={styles.photoModalOption}
+                onPress={() => handleUpdatePhoto(true)}
+              >
+                <View style={[styles.photoOptionIcon, { backgroundColor: '#EEF2FF' }]}>
+                  <Ionicons name="camera" size={22} color={COLORS.primary} />
+                </View>
+                <View>
+                  <Text style={[styles.photoOptionText, { color: textColor }]}>Take a Photo</Text>
+                  <Text style={[styles.photoOptionSub, { color: subtextColor }]}>Use your camera to snap a new one</Text>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity 
+                style={styles.photoModalOption}
+                onPress={() => handleUpdatePhoto(false)}
+              >
+                <View style={[styles.photoOptionIcon, { backgroundColor: '#F0FDF4' }]}>
+                  <Ionicons name="images" size={22} color="#10B981" />
+                </View>
+                <View>
+                  <Text style={[styles.photoOptionText, { color: textColor }]}>Choose from Gallery</Text>
+                  <Text style={[styles.photoOptionSub, { color: subtextColor }]}>Pick an existing photo from your device</Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
       {/* QUICK OPTIONS MENU MODAL */}
       <Modal visible={showMenuModal} transparent={true} animationType="fade">
         <TouchableOpacity 
@@ -151,13 +232,13 @@ export default function ProfileScreen() {
            activeOpacity={1} 
            onPress={() => setShowMenuModal(false)}
         >
-          <View style={styles.menuContent}>
+          <View style={[styles.menuContent, { backgroundColor: cardColor }]}>
             <TouchableOpacity 
               style={styles.menuOptionBtn} 
               onPress={() => { setShowMenuModal(false); router.push("/settings"); }}
             >
-              <Ionicons name="settings-outline" size={20} color={COLORS.slate[700]} />
-              <Text style={styles.menuOptionText}>{t("profile.settings")}</Text>
+              <Ionicons name="settings-outline" size={20} color={textColor} />
+              <Text style={[styles.menuOptionText, { color: textColor }]}>{t("profile.settings")}</Text>
             </TouchableOpacity>
             
             <View style={styles.menuDivider} />
@@ -172,8 +253,8 @@ export default function ProfileScreen() {
                 ); 
               }}
             >
-              <Ionicons name="information-circle-outline" size={20} color={COLORS.slate[700]} />
-              <Text style={styles.menuOptionText}>{t("profile.about")}</Text>
+              <Ionicons name="information-circle-outline" size={20} color={textColor} />
+              <Text style={[styles.menuOptionText, { color: textColor }]}>{t("profile.about")}</Text>
             </TouchableOpacity>
 
             <View style={styles.menuDivider} />
@@ -197,11 +278,11 @@ export default function ProfileScreen() {
             style={StyleSheet.absoluteFill}
             tint="dark"
           />
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
+          <View style={[styles.modalContent, { backgroundColor: cardColor }]}>
+            <Text style={[styles.modalTitle, { color: textColor }]}>
               {t("profile.logout_confirm_title")}
             </Text>
-            <Text style={styles.modalSub}>
+            <Text style={[styles.modalSub, { color: subtextColor }]}>
               {t("profile.logout_confirm_sub")}
             </Text>
             <View style={styles.modalActions}>
@@ -341,4 +422,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: "#FFF",
   },
+  // Photo Modal Styles
+  photoModalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  photoModalContent: { borderTopLeftRadius: 35, borderTopRightRadius: 35, padding: 30, paddingBottom: 50, elevation: 20, shadowColor: '#000', shadowOffset: { width: 0, height: -10 }, shadowOpacity: 0.1, shadowRadius: 20 },
+  photoModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 25 },
+  photoModalTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
+  photoModalOptions: { gap: 10 },
+  photoModalOption: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, gap: 15 },
+  photoOptionIcon: { width: 50, height: 50, borderRadius: 15, justifyContent: 'center', alignItems: 'center' },
+  photoOptionText: { fontSize: 16, fontWeight: '800' },
+  photoOptionSub: { fontSize: 12, fontWeight: '600' },
 });

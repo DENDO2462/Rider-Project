@@ -111,7 +111,6 @@ function MenuItem({ icon, label, onPress, textColor }: any) {
           {label}
         </Text>
       </View>
-      <Ionicons name="chevron-forward" size={18} color={COLORS.slate[300]} />
     </TouchableOpacity>
   );
 }

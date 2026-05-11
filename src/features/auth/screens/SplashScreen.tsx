@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuthStore } from '../state/authStore';
 import { kycService } from '@/services/api/features/kyc';
 import * as SplashScreen from 'expo-splash-screen';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ms, vs } from '@/shared/utils/responsive';
 
 
@@ -41,6 +42,13 @@ export default function Splash() {
 
         // Actual session check
         await initialize();
+
+        // If already authenticated, skip the long animation delay
+        if (useAuthStore.getState().isAuthenticated) {
+          setIsReady(true);
+          await SplashScreen.hideAsync();
+          return;
+        }
         
         // Hide native splash early so we see the JS animation
         setTimeout(async () => {
@@ -72,12 +80,24 @@ export default function Splash() {
     // home screen surfaces a banner and disables duty + order receipt until
     // the admin verifies. Statuses that mean "still has steps to do" send
     // the rider back to the KYC hub.
-    kycService
-      .getStatus()
-      .then((s) => {
-        const inApp = s.status === 'verified' || s.status === 'under_review';
-        if (inApp) router.replace('/(tabs)/home');
-        else router.replace('/kyc');
+    //
+    // Local override: if the rider tapped "Skip" on /kyc/pending, the flag
+    // `@kyc_skipped` is set and we treat them as verified.
+    AsyncStorage.getItem('@kyc_skipped')
+      .then((skipped) => {
+        if (skipped === 'true') {
+          router.replace('/(tabs)/home');
+          return;
+        }
+        return kycService.getStatus().then((s) => {
+          if (s.status === 'verified') {
+            router.replace('/(tabs)/home');
+          } else if (s.status === 'under_review') {
+            router.replace('/kyc/pending');
+          } else {
+            router.replace('/kyc');
+          }
+        });
       })
       .catch(() => {
         router.replace('/kyc');

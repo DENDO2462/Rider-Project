@@ -9,6 +9,7 @@ interface HomeHeaderProps {
   greeting: string;
   riderName: string;
   profileImage: string | null;
+  isOnline: boolean;
   onLayout: (event: any) => void;
 }
 
@@ -16,6 +17,7 @@ export const HomeHeader = React.forwardRef<View, HomeHeaderProps>(({
   greeting, 
   riderName, 
   profileImage, 
+  isOnline,
   onLayout 
 }, ref) => {
   const router = useRouter();
@@ -29,7 +31,13 @@ export const HomeHeader = React.forwardRef<View, HomeHeaderProps>(({
       onLayout={onLayout}
     >
       <View style={styles.greetingSection}>
-        <Text style={styles.timeText}>{greeting}</Text>
+        <View style={styles.greetingRow}>
+          <Text style={styles.timeText}>{greeting}</Text>
+          <View style={[styles.statusPill, { backgroundColor: isOnline ? '#4ADE80' : 'rgba(255,255,255,0.2)' }]}>
+            <View style={[styles.statusDot, { backgroundColor: isOnline ? '#FFF' : 'rgba(255,255,255,0.5)' }]} />
+            <Text style={styles.statusText}>{isOnline ? 'ONLINE' : 'OFFLINE'}</Text>
+          </View>
+        </View>
         <Text style={styles.riderName}>{riderName || "Rider"}</Text>
       </View>
 
@@ -75,12 +83,22 @@ const styles = StyleSheet.create({
     marginBottom: 25,
   },
   greetingSection: { flex: 1 },
+  greetingRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 4 },
   timeText: {
     color: "rgba(255,255,255,0.7)",
     fontSize: 13,
     fontWeight: "500",
-    marginBottom: 4,
   },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    gap: 5,
+  },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { color: '#FFF', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   riderName: {
     fontSize: 26,
     fontWeight: "700",

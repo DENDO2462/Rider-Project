@@ -94,15 +94,19 @@ export default function DigitalDocuments() {
         const docs = await supportService.listDocuments();
         const aadhaar = docs.find((d) => d.type === 'aadhaar');
         const insurance = docs.find((d) => d.type === 'insurance');
-        if (aadhaar?.downloadUrl) {
+        if (aadhaar) {
           setAadhaarFront(aadhaar.downloadUrl);
-          setAadhaarData({ status: aadhaar.status });
+          setAadhaarData({ 
+            status: aadhaar.status,
+            number: aadhaar.number 
+          });
         }
-        if (insurance?.downloadUrl) {
+        if (insurance) {
           setInsuranceImage(insurance.downloadUrl);
           setInsuranceData({
             status: insurance.status,
             expiresAt: insurance.expiresAt,
+            number: insurance.number
           });
         }
       } catch (e) {
@@ -217,7 +221,7 @@ export default function DigitalDocuments() {
              </View>
 
              <View style={styles.idDisplay}>
-                <Text style={[styles.idNum, { color: textColor }]}>{aadhaarData?.number || 'XXXX-XXXX-XXXX'}</Text>
+                <Text style={[styles.idNum, { color: textColor }]}>{aadhaarData?.number || 'Not Verified'}</Text>
                 <View style={styles.idActivePill}>
                    <View style={styles.activeDot} />
                    <Text style={styles.activeText}>VERIFIED</Text>
@@ -251,8 +255,12 @@ export default function DigitalDocuments() {
              </View>
 
              <View style={styles.idDisplay}>
-                <Text style={[styles.idNum, { color: textColor }]}>{insuranceData?.number || 'POL-XXXXXXXX'}</Text>
-                <Text style={styles.expiryTag}>Expires in 240 days</Text>
+                <Text style={[styles.idNum, { color: textColor }]}>{insuranceData?.number || 'Pending Verification'}</Text>
+                {insuranceData?.expiresAt && (
+                  <Text style={styles.expiryTag}>
+                    Expires on {new Date(insuranceData.expiresAt).toLocaleDateString()}
+                  </Text>
+                )}
              </View>
 
              <PremiumDocCard label="Policy Document" image={insuranceImage} icon="shield-outline" subtitle="Vehicle Insurance" />

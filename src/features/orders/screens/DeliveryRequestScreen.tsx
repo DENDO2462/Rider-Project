@@ -3,7 +3,7 @@ import { Audio } from "expo-av";
 import * as Haptics from "expo-haptics";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useMemo } from "react";
 import {
   AppState,
   Dimensions,
@@ -13,9 +13,10 @@ import {
   View,
   ScrollView,
   Image,
-  Vibration
+  Vibration,
+  Alert as RNAlert
 } from "react-native";
-import { MapView, Marker, Polyline, PROVIDER_DEFAULT } from '@/shared/components/map/MapView';
+import { MapView, Marker, Polyline, PROVIDER_GOOGLE } from '@/shared/components/map/MapView';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useThemeColor } from "@/shared/hooks/use-theme-color";
 import { useSettings } from "@/core/providers/SettingsContext";
@@ -23,6 +24,7 @@ import { useUser } from "@/core/providers/UserContext";
 import { useTranslation } from "react-i18next";
 import { ms, s, vs, SCREEN_WIDTH } from "@/shared/utils/responsive";
 import { useDeliveryRequest } from "@/features/orders/hooks/useDeliveryRequest";
+import { useDirections } from "@/features/orders/hooks/useDirections";
 
 const { width } = Dimensions.get("window");
 const PRIMARY_BLUE = "#1800ad";
@@ -127,8 +129,9 @@ export default function DeliveryRequestScreen() {
   useEffect(() => {
     async function loadSound() {
       try {
+        // Path corrected: file is in root /assets/notification.mp3
         const { sound } = await Audio.Sound.createAsync(
-          require("../assets/notification.mp3"),
+          require("../../../../assets/notification.mp3"),
           { shouldPlay: false, volume: 1.0 },
         );
         soundRef.current = sound;
@@ -146,22 +149,38 @@ export default function DeliveryRequestScreen() {
 
   // 2. Alert Logic (Sound + Haptics)
   const startAlertCycle = () => {
+    // Start continuous vibration immediately
+    Vibration.vibrate([500, 500], true); 
+    
+    // Initial sound and haptic kick
     triggerAlert();
-    loopRef.current = setInterval(() => triggerAlert(), 4000);
+    
+    // Repeat sound every 3.5s
+    loopRef.current = setInterval(() => triggerAlert(), 3500);
   };
 
   const triggerAlert = async () => {
     try {
+      // Sound logic
       if (soundRef.current) {
         const status = await soundRef.current.getStatusAsync();
-        if (status.isLoaded) await soundRef.current.replayAsync();
+        if (status.isLoaded) {
+          await soundRef.current.setPositionAsync(0);
+          await soundRef.current.playAsync();
+        }
       }
-      Vibration.vibrate([0, 500, 200, 500], true);
-    } catch (e) {}
+      
+      // Additional haptic impact (physical "kick") alongside continuous vibration
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy);
+    } catch (e) {
+      console.log("Trigger alert failed", e);
+    }
   };
 
   const stopAllAlerts = async () => {
+    // Stop continuous vibration
     Vibration.cancel();
+    
     if (timerRef.current) clearInterval(timerRef.current);
     if (loopRef.current) clearInterval(loopRef.current);
     if (soundRef.current) {
@@ -173,39 +192,42 @@ export default function DeliveryRequestScreen() {
     }
   };
 
-  // 3. Auto-Decline Timer
+  // 3. Auto-Decline Timer & Logic
   useEffect(() => {
     timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          stopAllAlerts();
-          trackOrderAction("declined");
-          router.replace("/warning");
-          return 0;
-        }
-        return prev - 1;
-      });
+      setTimeLeft((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
   }, []);
 
+  // Handle timeout logic separately to avoid "update during render" errors
+  useEffect(() => {
+    if (timeLeft <= 0) {
+      stopAllAlerts();
+      trackOrderAction("declined");
+      router.replace("/warning");
+    }
+  }, [timeLeft]);
+
   const handleAccept = async () => {
     if (!orderData.orderId) {
-      // No live offer yet — bail out cleanly.
-      router.back();
+      // No live offer yet — prevent the loop by alerting instead of router.back()
+      RNAlert.alert('No active offer', 'Waiting for a delivery request — please hold on.');
       return;
     }
     await stopAllAlerts();
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    const ok = await hookAccept();
-    if (!ok) {
+    const result = await hookAccept();
+    if (!result.ok) {
       // Server rejected (ORDER_TAKEN, ORDER_EXPIRED, etc.) — back to warning.
       router.replace("/warning");
       return;
     }
     trackOrderAction("accepted");
+    // Brief delay to allow the state handoff to settle before navigation
+    await new Promise(resolve => setTimeout(resolve, 250));
     router.replace("/active-navigation");
   };
 
@@ -221,6 +243,20 @@ export default function DeliveryRequestScreen() {
     trackOrderAction("declined");
     router.replace("/warning");
   };
+
+  // 4. Real-time Directions Preview (Store -> Customer)
+  const { route: previewRoute } = useDirections({
+    origin: orderData.hubCoords,
+    destination: orderData.destCoords,
+    enabled: !!liveOffer, // only fetch when we have real data
+  });
+
+  const polylineCoords = useMemo(() => {
+    if (previewRoute?.coordinates && previewRoute.coordinates.length > 1) {
+      return previewRoute.coordinates;
+    }
+    return [orderData.hubCoords, orderData.destCoords];
+  }, [previewRoute, orderData.hubCoords, orderData.destCoords]);
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
@@ -259,7 +295,7 @@ export default function DeliveryRequestScreen() {
           {/* 🗺️ ROUTE PREVIEW MAP */}
           <View style={[styles.mapContainer, { borderColor: borderColor }]}>
             <MapView
-              provider={PROVIDER_DEFAULT}
+              provider={PROVIDER_GOOGLE}
               style={styles.map}
               initialRegion={{
                 latitude: (orderData.hubCoords.latitude + orderData.destCoords.latitude) / 2,
@@ -284,10 +320,10 @@ export default function DeliveryRequestScreen() {
                 </View>
               </Marker>
               <Polyline
-                coordinates={[orderData.hubCoords, orderData.destCoords]}
+                coordinates={polylineCoords}
                 strokeColor={PRIMARY_BLUE}
                 strokeWidth={3}
-                lineDashPattern={[5, 5]}
+                lineDashPattern={previewRoute ? [0] : [5, 5]}
               />
             </MapView>
             <LinearGradient
@@ -396,15 +432,19 @@ export default function DeliveryRequestScreen() {
             </View>
             
             <View style={styles.itemList}>
-              {orderData.items.map((item) => (
-                <View key={item.id} style={styles.itemRow}>
-                  <View style={styles.itemIconBox}>
-                    <MaterialCommunityIcons name={item.icon as any} size={14} color={PRIMARY_BLUE} />
-                  </View>
-                  <Text style={[styles.itemQty, { color: PRIMARY_BLUE }]}>{item.qty}x</Text>
-                  <Text style={[styles.itemName, { color: textColor }]}>{item.name}</Text>
-                </View>
-              ))}
+              {orderData.items.map((item) => {
+                // Workaround for environment-specific type conflicts on 'key' prop
+                const ItemContainer = View as any;
+                return (
+                  <ItemContainer key={item.id} style={styles.itemRow}>
+                    <View style={styles.itemIconBox}>
+                      <MaterialCommunityIcons name={item.icon as any} size={14} color={PRIMARY_BLUE} />
+                    </View>
+                    <Text style={[styles.itemQty, { color: PRIMARY_BLUE }]}>{item.qty}x</Text>
+                    <Text style={[styles.itemName, { color: textColor }]}>{item.name}</Text>
+                  </ItemContainer>
+                );
+              })}
             </View>
 
             {isLongDistance && (
@@ -469,12 +509,15 @@ const styles = StyleSheet.create({
     opacity: 0.1,
   },
   headerContent: {
+    flex: 1,
     paddingHorizontal: ms(25),
-    paddingTop: vs(20),
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   heroMain: {
     alignItems: "center",
-    gap: vs(12),
+    gap: vs(15),
+    marginTop: vs(20), // Slight offset to push below status bar area
   },
   alertIndicator: {
     flexDirection: "row",

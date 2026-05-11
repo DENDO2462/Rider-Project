@@ -1,5 +1,5 @@
 /**
- * Rider service — wraps /api/v1/rider/{profile,status,vehicle}.
+ * Rider service — wraps the /api/driver/* (driver-service) endpoints.
  *
  * Locked decisions reflected in the DTOs:
  *   A5 — vehicle has BOTH `vehicleType` (petrol|ev|null) AND `bikeType`
@@ -9,11 +9,22 @@
 import apiClient from '../client';
 
 export const RIDER_ENDPOINTS = {
-  PROFILE: '/api/v1/rider/profile',
-  STATUS: '/api/v1/rider/status',
-  VEHICLE: '/api/v1/rider/vehicle',
-  GUIDE: '/api/v1/rider/guide',
+  PROFILE: '/api/driver/profile',
+  STATUS: '/api/driver/status',
+  VEHICLE: '/api/driver/vehicle',
+  LOCATION: '/api/driver/location',
+  KYC: '/api/driver/kyc',
+  // The driver-service exposes a single OTP send / verify endpoint pair
+  // under /api/driver/auth/. The KYC PersonalScreen reuses these to
+  // verify the rider's emergency / secondary mobile number.
+  EMERGENCY_SEND_OTP: '/api/driver/auth/send-otp',
+  EMERGENCY_VERIFY_OTP: '/api/driver/auth/verify-otp',
+  // NOTE: /api/driver/guide is not in the published endpoint list — kept as
+  // a placeholder for guide-content fetching until the backend exposes it.
+  GUIDE: '/api/driver/guide',
 } as const;
+
+export const EMERGENCY_OTP_LENGTH = 6;
 
 // ─── DTOs ────────────────────────────────────────────────────────
 
@@ -43,6 +54,11 @@ export interface RiderProfile {
   bikeType: BikeType | null;
   kycStatus: KycStatus;
   joiningDate: string;
+  bloodGroup?: string;
+  alternativePhone?: string;
+  address?: string;
+  city?: string;
+  pincode?: string;
 }
 
 export interface RiderStatus {
@@ -145,6 +161,30 @@ export const riderService = {
 
   async getGuideContent(): Promise<GuideItem[]> {
     const { data } = await apiClient.get<ApiEnvelope<GuideItem[]>>(RIDER_ENDPOINTS.GUIDE);
+    return data.data;
+  },
+
+  /**
+   * Send a 6-digit OTP to the rider's emergency / secondary mobile number.
+   * Hits POST /api/driver/auth/send-otp.
+   */
+  async sendEmergencyOtp(phone: string): Promise<{ expiresIn: number }> {
+    const { data } = await apiClient.post<ApiEnvelope<{ expiresIn: number }>>(
+      RIDER_ENDPOINTS.EMERGENCY_SEND_OTP,
+      { phone },
+    );
+    return data.data;
+  },
+
+  /**
+   * Verify the 6-digit OTP for the rider's emergency / secondary mobile number.
+   * Hits POST /api/driver/auth/verify-otp.
+   */
+  async verifyEmergencyOtp(phone: string, otp: string): Promise<{ verified: true }> {
+    const { data } = await apiClient.post<ApiEnvelope<{ verified: true }>>(
+      RIDER_ENDPOINTS.EMERGENCY_VERIFY_OTP,
+      { phone, otp },
+    );
     return data.data;
   },
 };

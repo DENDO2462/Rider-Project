@@ -1,5 +1,5 @@
 /**
- * Orders service — wraps /api/v1/orders/*.
+ * Orders service — wraps the driver-service /api/driver/orders/* endpoints.
  *
  * Locked decisions reflected in the DTOs:
  *   A6 — money fields are decimal rupees (no paise integers).
@@ -7,14 +7,14 @@
 import apiClient from '../client';
 
 export const ORDER_ENDPOINTS = {
-  ACTIVE: '/api/v1/orders/active',
-  AVAILABLE: '/api/v1/orders/available',
-  HISTORY: '/api/v1/orders/history',
-  ACCEPT: (id: string) => `/api/v1/orders/${id}/accept`,
-  REJECT: (id: string) => `/api/v1/orders/${id}/reject`,
-  STATUS: (id: string) => `/api/v1/orders/${id}/status`,
-  PROOF: (id: string) => `/api/v1/orders/${id}/delivery-proof`,
-  VERIFY_OTP: (id: string) => `/api/v1/orders/${id}/verify-otp`,
+  ACTIVE: '/api/driver/orders/active',
+  AVAILABLE: '/api/driver/orders/available',
+  HISTORY: '/api/driver/orders/history',
+  ACCEPT: (id: string) => `/api/driver/orders/${id}/accept`,
+  REJECT: (id: string) => `/api/driver/orders/${id}/reject`,
+  STATUS: (id: string) => `/api/driver/orders/${id}/status`,
+  PROOF: (id: string) => `/api/driver/orders/${id}/delivery-proof`,
+  VERIFY_OTP: (id: string) => `/api/driver/orders/${id}/verify-otp`,
 } as const;
 
 export type OrderStatusValue =

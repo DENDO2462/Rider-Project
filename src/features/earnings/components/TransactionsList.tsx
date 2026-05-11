@@ -30,42 +30,48 @@ export const TransactionsList = ({
         <Text style={styles.sectionHeadingLabel}>{t('home.recent_transactions')}</Text>
       </View>
 
-      <View style={[styles.whiteCardList, { ...SHADOWS.medium }]}>
-        {activities.map((item, idx) => {
-          const translatedTitle = item.type === 'delivery_earning' 
-            ? t('home.order_id', { id: item.title.split('#')[1] })
-            : t('earnings.bank_settlement');
-          
-          const translatedSubtitle = item.subtitle.includes('Today')
-            ? item.subtitle.replace('Today', t('common.today'))
-            : item.subtitle.replace('Yesterday', t('common.yesterday'));
+      {activities.length === 0 ? (
+        <Text style={styles.noTransactionsText}>
+          {t('home.no_transactions') || 'THERE IS NO HISTORY OF TRANSACTIONS'}
+        </Text>
+      ) : (
+        <View style={[styles.whiteCardList, { ...SHADOWS.medium }]}>
+          {activities.map((item, idx) => {
+            const translatedTitle = item.type === 'delivery_earning' 
+              ? t('home.order_id', { id: item.title.split('#')[1] })
+              : t('earnings.bank_settlement');
+            
+            const translatedSubtitle = item.subtitle.includes('Today')
+              ? item.subtitle.replace('Today', t('common.today'))
+              : item.subtitle.replace('Yesterday', t('common.yesterday'));
 
-          return (
-            <View key={item.id}>
-              <View style={styles.activityItem}>
-                <View style={[styles.activityIconBox, { backgroundColor: item.type === 'delivery_earning' ? '#EEF2FF' : '#FFF1F2' }]}>
-                  <MaterialCommunityIcons 
-                    name={item.type === 'delivery_earning' ? 'package-variant-closed' : 'bank-transfer-out'} 
-                    size={22} 
-                    color={item.type === 'delivery_earning' ? COLORS.primary : COLORS.error} 
-                  />
-                </View>
-                <View style={styles.activityInfo}>
-                  <Text style={styles.activityTitle}>{translatedTitle}</Text>
-                  <Text style={styles.activitySub}>{translatedSubtitle}</Text>
-                </View>
-                <View style={styles.activityValue}>
-                  <Text style={[styles.activityAmt, { color: item.type === 'delivery_earning' ? COLORS.black : COLORS.error }]}>{item.amount}</Text>
-                  <View style={[styles.statusTag, { backgroundColor: item.statusColor + '15' }]}>
-                    <Text style={[styles.statusTagTxt, { color: item.statusColor }]}>{t('earnings.' + item.status)}</Text>
+            return (
+              <View key={item.id}>
+                <View style={styles.activityItem}>
+                  <View style={[styles.activityIconBox, { backgroundColor: item.type === 'delivery_earning' ? '#EEF2FF' : '#FFF1F2' }]}>
+                    <MaterialCommunityIcons 
+                      name={item.type === 'delivery_earning' ? 'package-variant-closed' : 'bank-transfer-out'} 
+                      size={22} 
+                      color={item.type === 'delivery_earning' ? COLORS.primary : COLORS.error} 
+                    />
+                  </View>
+                  <View style={styles.activityInfo}>
+                    <Text style={styles.activityTitle}>{translatedTitle}</Text>
+                    <Text style={styles.activitySub}>{translatedSubtitle}</Text>
+                  </View>
+                  <View style={styles.activityValue}>
+                    <Text style={[styles.activityAmt, { color: item.type === 'delivery_earning' ? COLORS.black : COLORS.error }]}>{item.amount}</Text>
+                    <View style={[styles.statusTag, { backgroundColor: item.statusColor + '15' }]}>
+                      <Text style={[styles.statusTagTxt, { color: item.statusColor }]}>{t('earnings.' + item.status)}</Text>
+                    </View>
                   </View>
                 </View>
+                {idx < activities.length - 1 && <View style={styles.divider} />}
               </View>
-              {idx < activities.length - 1 && <View style={styles.divider} />}
-            </View>
-          );
-        })}
-      </View>
+            );
+          })}
+        </View>
+      )}
     </View>
   );
 };
@@ -133,5 +139,11 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: COLORS.slate[50],
     marginHorizontal: SPACING.m,
+  },
+  noTransactionsText: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.slate[400],
+    textAlign: "center",
+    paddingVertical: SPACING.xl,
   },
 });

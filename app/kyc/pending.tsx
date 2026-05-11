@@ -5,7 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { COLORS, SHADOWS, RADIUS, SPACING } from '@/shared/theme';
+import { useAuthStore } from '@/features/auth/state/authStore';
+import { Alert } from 'react-native';
 
 export default function KycPendingScreen() {
   const router = useRouter();
@@ -26,7 +29,7 @@ export default function KycPendingScreen() {
         colors={['#F8FAFC', '#F1F5F9']}
         style={StyleSheet.absoluteFillObject}
       />
-      
+
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.content}>
           <Animated.View style={[styles.iconBox, { opacity: opacityAnim, transform: [{ scale: scaleAnim }] }]}>
@@ -36,7 +39,7 @@ export default function KycPendingScreen() {
             >
               <MaterialCommunityIcons name="clock-check-outline" size={60} color="#FFF" />
             </LinearGradient>
-            
+
             {/* Pulsing rings decoration */}
             <View style={styles.ring1} />
             <View style={styles.ring2} />
@@ -57,9 +60,9 @@ export default function KycPendingScreen() {
                 <Text style={styles.rowSub}>Typically takes around 24 hours</Text>
               </View>
             </View>
-            
+
             <View style={styles.divider} />
-            
+
             <View style={styles.row}>
               <View style={styles.bullet}>
                 <Ionicons name="notifications-outline" size={18} color="#1800ad" />
@@ -81,17 +84,55 @@ export default function KycPendingScreen() {
           </View>
         </View>
 
-        <TouchableOpacity 
-          style={styles.button}
-          onPress={() => router.replace('/login')}
-        >
-          <LinearGradient
-            colors={['#1800ad', '#2563EB']}
-            style={styles.buttonGradient}
+        <View style={styles.footerRow}>
+          <TouchableOpacity
+            style={styles.skipButton}
+            onPress={() => {
+              Alert.alert(
+                "Skip admin verification?",
+                "This will bypass the verification wait and take you straight into the app. For testing only.",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Skip",
+                    onPress: async () => {
+                      // Local override read by useDutyGate / SplashScreen so
+                      // the app treats this rider as if the admin had marked
+                      // their kycStatus = 'verified'.
+                      await AsyncStorage.setItem('@kyc_skipped', 'true');
+                      router.replace('/(tabs)/home');
+                    }
+                  }
+                ]
+              );
+            }}
           >
-            <Text style={styles.buttonText}>GOT IT, THANKS!</Text>
-          </LinearGradient>
-        </TouchableOpacity>
+            <Text style={styles.skipText}>Skip</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.linkButton}
+            onPress={() => {
+              Alert.alert(
+                "Log Out?",
+                "Are you sure you want to log out?",
+                [
+                  { text: "Cancel", style: "cancel" },
+                  {
+                    text: "Log Out",
+                    style: "destructive",
+                    onPress: async () => {
+                      await useAuthStore.getState().logout();
+                      router.replace('/login');
+                    }
+                  }
+                ]
+              );
+            }}
+          >
+            <Text style={styles.linkText}>Logout</Text>
+          </TouchableOpacity>
+        </View>
       </SafeAreaView>
     </View>
   );
@@ -110,7 +151,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -40,
+    marginTop: 20, // Moved lower
   },
   iconBox: {
     width: 120,
@@ -225,23 +266,34 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     fontWeight: '600',
   },
-  button: {
-    width: '100%',
-    height: 64,
-    borderRadius: 22,
-    overflow: 'hidden',
-    marginTop: 20,
-    ...SHADOWS.medium,
-  },
-  buttonGradient: {
-    flex: 1,
-    justifyContent: 'center',
+  footerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
+    paddingVertical: 10,
   },
-  buttonText: {
-    color: '#FFF',
-    fontSize: 16,
-    fontWeight: '900',
-    letterSpacing: 1,
+  linkButton: {
+    padding: 10,
+  },
+  linkText: {
+    color: '#64748B',
+    fontSize: 13,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  skipButton: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(24, 0, 173, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(24, 0, 173, 0.18)',
+  },
+  skipText: {
+    color: '#1800ad',
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
   },
 });

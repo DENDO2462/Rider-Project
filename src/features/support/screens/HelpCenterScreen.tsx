@@ -7,7 +7,8 @@ import {
   ScrollView, 
   Dimensions,
   Linking,
-  Image
+  Image,
+  ActivityIndicator
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -60,33 +61,22 @@ export default function HelpCenter() {
     { id: 'safety', label: t('help.categories.safety'), icon: 'shield-check-outline' },
   ];
 
-  // Server-driven FAQs.  i18n bundle stays as the offline cold-start fallback
-  // (used until the API resolves).  Once the API responds, the projection
-  // below replaces the fallback so the rendered list always reflects the
-  // admin-edited content.
-  const fallbackFaqs = React.useMemo(
-    () => [
-      { cat: 'orders', q: t('help.faqs.q1'), a: t('help.faqs.a1') },
-      { cat: 'orders', q: t('help.faqs.q2'), a: t('help.faqs.a2') },
-      { cat: 'payment', q: t('help.faqs.q3'), a: t('help.faqs.a3') },
-      { cat: 'payment', q: t('help.faqs.q4'), a: t('help.faqs.a4') },
-      { cat: 'account', q: t('help.faqs.q5'), a: t('help.faqs.a5') },
-      { cat: 'safety', q: t('help.faqs.q6'), a: t('help.faqs.a6') },
-    ],
-    [t],
-  );
+  const [faqs, setFaqs] = React.useState<{ cat: string; q: string; a: string }[]>([]);
+  const [loading, setLoading] = React.useState(true);
 
-  const [faqs, setFaqs] = React.useState<{ cat: string; q: string; a: string }[]>(fallbackFaqs);
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
+      setLoading(true);
       try {
         const { supportService } = await import('@/services/api/features/support');
         const list = await supportService.listFaq('all');
-        if (cancelled || list.length === 0) return;
+        if (cancelled) return;
         setFaqs(list.map((e) => ({ cat: e.category, q: e.question, a: e.answer })));
       } catch (e) {
         if (__DEV__) console.warn('FAQ fetch failed:', (e as Error).message);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     })();
     return () => {
@@ -144,12 +134,27 @@ export default function HelpCenter() {
 
           {/* FAQ LIST */}
           <Text style={[styles.sectionLabel, { color: subtextColor }]}>{t('help.section_faq')}</Text>
-          {currentFaqs.map((faq, idx) => (
-             <View key={idx} style={[styles.faqCard, { backgroundColor: cardColor, borderColor: borderColor, borderWidth: isDark ? 1 : 0 }]}>
-                <Text style={[styles.faqQ, { color: textColor }]}>{faq.q}</Text>
-                <Text style={[styles.faqA, { color: subtextColor }]}>{faq.a}</Text>
+          
+          {loading ? (
+             <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                <ActivityIndicator size="small" color={PRIMARY_BLUE} />
+                <Text style={{ marginTop: 15, color: subtextColor, fontSize: 12, fontWeight: '700' }}>{t('common.loading')}</Text>
              </View>
-          ))}
+          ) : currentFaqs.length === 0 ? (
+             <View style={{ paddingVertical: 40, alignItems: 'center', backgroundColor: cardColor, borderRadius: 25, borderStyle: 'dashed', borderWidth: 1, borderColor: borderColor }}>
+                <MaterialCommunityIcons name="comment-question-outline" size={32} color={subtextColor + '60'} />
+                <Text style={{ marginTop: 15, color: subtextColor, fontSize: 13, fontWeight: '700', textAlign: 'center', paddingHorizontal: 40 }}>
+                   No FAQs available for this category yet.
+                </Text>
+             </View>
+          ) : (
+            currentFaqs.map((faq, idx) => (
+               <View key={idx} style={[styles.faqCard, { backgroundColor: cardColor, borderColor: borderColor, borderWidth: isDark ? 1 : 0 }]}>
+                  <Text style={[styles.faqQ, { color: textColor }]}>{faq.q}</Text>
+                  <Text style={[styles.faqA, { color: subtextColor }]}>{faq.a}</Text>
+               </View>
+            ))
+          )}
 
           {/* CONTACT OPTIONS */}
           <Text style={[styles.sectionLabel, { color: subtextColor }]}>{t('help.section_help')}</Text>

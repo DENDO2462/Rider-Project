@@ -11,6 +11,7 @@ import {
   View,
   Text,
   TouchableOpacity,
+  RefreshControl,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { vs } from "@/shared/utils/responsive";
@@ -21,6 +22,7 @@ import { Feather } from "@expo/vector-icons";
 import { useTranslation } from "react-i18next";
 import { useSettings } from "@/core/providers/SettingsContext";
 import { useThemeColor } from "@/shared/hooks/use-theme-color";
+import { useEarnings } from "@/features/earnings/hooks/useEarnings";
 
 // Home Feature Components & Hooks
 import { useHomeData } from "../hooks/useHomeData";
@@ -114,9 +116,28 @@ export default function Home() {
   const isDark = darkMode;
   const textColor = useThemeColor({}, 'text');
   const subtextColor = useThemeColor({}, 'subtext');
+  const bgColor = useThemeColor({}, 'background');
+  const cardColor = useThemeColor({}, 'card');
+
+  const { refresh: refreshEarnings } = useEarnings('today');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        gate.refresh(),
+        refreshEarnings(),
+      ]);
+    } catch (e) {
+      if (__DEV__) console.warn('Refresh failed:', e);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [gate, refreshEarnings]);
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: bgColor }]}>
       <BottomDecor style={{ bottom: -20, right: -40 }} />
       <StatusBar style="light" />
 
@@ -125,6 +146,14 @@ export default function Home() {
         collapsable={false}
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={[PRIMARY_BLUE]}
+          />
+        }
         onScroll={(e) => {
           const y = e.nativeEvent.contentOffset.y;
           scrollY.current = y;
@@ -163,6 +192,7 @@ export default function Home() {
               greeting={getGreeting()}
               riderName={riderName}
               profileImage={profileImage}
+              isOnline={isOnline}
               onLayout={onLayoutTarget('header')}
             />
           </View>
@@ -250,6 +280,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     right: 0,
+    borderBottomLeftRadius: 40,
+    borderBottomRightRadius: 40,
+    overflow: 'hidden',
   },
   blob1: {
     position: "absolute",

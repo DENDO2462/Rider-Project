@@ -26,8 +26,8 @@ import { COLORS, TYPOGRAPHY, SHADOWS } from "@/shared/theme";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSettings } from "@/core/providers/SettingsContext";
 import { useThemeColor } from "@/shared/hooks/use-theme-color";
-import { authService } from "@/services/api/features/auth";
 import { useAuthStore } from "../state/authStore";
+import { authService, OTP_LENGTH as AUTH_OTP_LENGTH } from "@/services/api/features/auth";
 
 const { width } = Dimensions.get("window");
 const PRIMARY_BLUE = "#1800ad";
@@ -35,7 +35,11 @@ const PRIMARY_BLUE = "#1800ad";
 export default function OTP() {
   const router = useRouter();
   const { t } = useTranslation();
-  const [otp, setOtp] = useState<string[]>(["", "", "", ""]);
+  // OTP is a 6-digit code dispatched by POST /api/driver/auth/send-otp and
+  // validated by POST /api/driver/auth/verify-otp. Both endpoints are wrapped
+  // by the authService.
+  const OTP_LENGTH = AUTH_OTP_LENGTH;
+  const [otp, setOtp] = useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [phone, setPhone] = useState("");
   const inputs = useRef<(TextInput | null)[]>([]);
   const shiftAnim = useRef(new Animated.Value(0)).current;
@@ -106,7 +110,7 @@ export default function OTP() {
     newOtp[index] = sanitized;
     setOtp(newOtp);
 
-    if (text && index < 3) {
+    if (text && index < OTP_LENGTH - 1) {
       inputs.current[index + 1]?.focus();
     }
   };
@@ -126,34 +130,43 @@ export default function OTP() {
       setIsLoading(true);
       try {
         const otpString = otp.join("");
-        // Locked A1: 4-digit OTP. Locked A2: response carries access + refresh.
-        const response = await authService.verify(phone, otpString, "v1");
-
-        if (response.success && response.data) {
-          await setAuth({
-            token: response.data.token,
-            refreshToken: response.data.refreshToken,
-            expiresIn: response.data.expiresIn,
-            refreshExpiresIn: response.data.refreshExpiresIn,
-            user: response.data.user,
-          });
-          // Branch on KYC status returned by the backend.
-          if (response.data.user.isKycComplete) {
-            router.replace("/(tabs)/home");
-          } else {
-            router.replace("/kyc");
-          }
+        // Hit the real verify-otp endpoint. On success the backend returns
+        // the access + refresh token pair plus the user envelope.
+        const response = await authService.verifyOtp(phone, otpString);
+        const { token, refreshToken, expiresIn, refreshExpiresIn, user } = response.data;
+        await setAuth({
+          token,
+          refreshToken,
+          expiresIn,
+          refreshExpiresIn,
+          user,
+        });
+        // Riders without completed KYC always go through the KYC flow.
+        if (user.isKycComplete) {
+          router.replace("/(tabs)");
         } else {
-          alert("Invalid OTP");
+          router.replace("/kyc");
         }
       } catch (e: unknown) {
         const msg = e instanceof Error ? e.message : (e as { message?: string })?.message;
         // Strip OTP from any logged error to avoid PII leaks.
         if (__DEV__) console.warn("OTP verification failed");
-        alert(msg ?? "Verification failed");
+        alert(msg ?? "Invalid OTP. Please try again.");
       } finally {
         setIsLoading(false);
       }
+    }
+  };
+
+  const handleResend = async (): Promise<void> => {
+    if (!phone) return;
+    try {
+      await authService.sendOtp(phone);
+      setOtp(Array(OTP_LENGTH).fill(""));
+      inputs.current[0]?.focus();
+    } catch (e: unknown) {
+      const msg = e instanceof Error ? e.message : (e as { message?: string })?.message;
+      alert(msg ?? "Could not resend the code. Please try again.");
     }
   };
 
@@ -239,6 +252,10 @@ export default function OTP() {
                         digit !== "" && {
                           borderColor: PRIMARY_BLUE,
                           backgroundColor: cardColor,
+                          shadowColor: PRIMARY_BLUE,
+                          shadowOffset: { width: 0, height: 4 },
+                          shadowOpacity: 0.1,
+                          shadowRadius: 8,
                         },
                       ]}
                       keyboardType="number-pad"
@@ -250,6 +267,8 @@ export default function OTP() {
                           handleBackspace(digit, index);
                         }
                       }}
+                      textContentType={index === 0 ? "oneTimeCode" : "none"}
+                      autoComplete={index === 0 ? "one-time-code" : "off"}
                     />
                   ))}
                 </View>
@@ -285,7 +304,7 @@ export default function OTP() {
                   </LinearGradient>
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.resendArea}>
+                <TouchableOpacity style={styles.resendArea} onPress={handleResend}>
                   <Text style={[styles.resendText, { color: subtextColor }]}>
                     {t("auth.otp.resend")}
                   </Text>
@@ -438,7 +457,7 @@ const styles = StyleSheet.create({
   authCard: {
     backgroundColor: '#FFF',
     borderRadius: ms(35),
-    padding: ms(30),
+    padding: ms(24),
     ...SHADOWS.high,
   },
   otpRow: {
@@ -447,13 +466,14 @@ const styles = StyleSheet.create({
     marginBottom: vs(35),
   },
   otpInput: {
-    width: (width - 160) / 4,
-    height: isSmallDevice ? 65 : 75,
-    borderRadius: 20,
-    borderWidth: 2,
-    fontSize: isSmallDevice ? 28 : 32,
+    width: (width - 110) / 6,
+    height: isSmallDevice ? 56 : 66,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    fontSize: isSmallDevice ? 22 : 26,
     fontWeight: "900",
     textAlign: "center",
+    marginHorizontal: 2,
   },
   mainBtn: {
     height: isSmallDevice ? 64 : 68,

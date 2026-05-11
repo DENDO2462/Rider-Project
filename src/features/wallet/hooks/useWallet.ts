@@ -104,7 +104,11 @@ export function useCashInHand() {
     return updated;
   }, []);
 
-  return { data, loading, error, refresh, reconcile };
+  const initiatePayment = useCallback(async (args: { amount: number; method: 'upi' | 'card' | 'app' }) => {
+    return await walletService.initiateCashInHandPayment(args);
+  }, []);
+
+  return { data, loading, error, refresh, reconcile, initiatePayment };
 }
 
 // ─── Bank accounts ──────────────────────────────────────────────

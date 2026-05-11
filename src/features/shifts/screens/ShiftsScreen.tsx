@@ -6,7 +6,8 @@ import {
   TouchableOpacity, 
   Switch,
   Image,
-  Dimensions
+  Dimensions,
+  RefreshControl
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
@@ -21,6 +22,7 @@ import { COLORS, TYPOGRAPHY, SHADOWS, SPACING, RADIUS } from '@/shared/theme';
 import { ms, vs } from '@/shared/utils/responsive';
 import { useTourStore } from "@/shared/store/tourStore";
 import { useSpotlightTour } from '@/shared/hooks/useSpotlightTour';
+import { TimePicker } from '../components/TimePicker';
 
 /** Convert "08:00 AM" / "05:00 PM" → "08:00" / "17:00". */
 function to24h(label: string): string {
@@ -65,6 +67,8 @@ export default function ShiftsScreen() {
     end: '05:00 PM'
   });
 
+  const [activePicker, setActivePicker] = useState<'start' | 'end' | null>(null);
+
   // Precision Refs
   const refs = {
     header: useRef<View>(null),
@@ -96,55 +100,82 @@ export default function ShiftsScreen() {
   // ─── Server-driven preferences (alignment review §15) ──────────
   // Server is the source of truth.  AsyncStorage stays as offline cold-start
   // cache — it gets overwritten the moment the GET resolves.
-  useEffect(() => {
-    let cancelled = false;
-    const loadPlanner = async () => {
-      // 1) Cold-start fallback first so the UI has something to render.
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadPlanner = React.useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    
+    // 1) Cold-start fallback first if not manual
+    if (!isManual) {
       try {
         const savedPresets = await AsyncStorage.getItem('@shift_presets');
         const savedWindow = await AsyncStorage.getItem('@shift_window');
-        if (!cancelled && savedPresets) setPresets(JSON.parse(savedPresets));
-        if (!cancelled && savedWindow) setWindow(JSON.parse(savedWindow));
+        if (savedPresets) setPresets(JSON.parse(savedPresets));
+        if (savedWindow) setWindow(JSON.parse(savedWindow));
       } catch {
-        // ignore — the API call below is the source of truth
+        /* ignore */
       }
+    }
 
-      // 2) Authoritative read from /api/v1/shifts/preferences.
-      try {
-        const { shiftsService } = await import('@/services/api/features/shifts');
-        const prefs = await shiftsService.getPreferences();
-        if (cancelled) return;
-        setPresets(prefs.presets);
-        setWindow({
-          // Server returns 24h "HH:mm"; the screen's UI renders "08:00 AM" style.
-          start: format12h(prefs.customWindow.start),
-          end: format12h(prefs.customWindow.end),
-        });
-      } catch (e) {
-        if (__DEV__) console.warn('shifts: GET /preferences failed', (e as Error).message);
-      }
-    };
-    void loadPlanner();
-    return () => {
-      cancelled = true;
-    };
+    // 2) Authoritative read from /api/v1/shifts/preferences.
+    try {
+      const { shiftsService } = await import('@/services/api/features/shifts');
+      const prefs = await shiftsService.getPreferences();
+      setPresets(prefs.presets);
+      setWindow({
+        start: format12h(prefs.customWindow.start),
+        end: format12h(prefs.customWindow.end),
+      });
+    } catch (e) {
+      if (__DEV__) console.warn('shifts: GET /preferences failed', (e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadPlanner();
+  }, [loadPlanner]);
+
+  const onRefresh = React.useCallback(() => {
+    void loadPlanner(true);
+  }, [loadPlanner]);
 
   const onUpdatePlanner = async () => {
     try {
+      // ─── SYNC PRESETS WITH WINDOW (Auto-Detection) ──────────
+      // If the custom window encompasses a preset, toggle it on.
+      const s24 = to24h(window.start);
+      const e24 = to24h(window.end);
+      const parseMin = (t: string) => {
+        const [h, m] = t.split(':').map(Number);
+        return h * 60 + m;
+      };
+      const startMin = parseMin(s24);
+      let endMin = parseMin(e24);
+      if (endMin <= startMin) endMin += 1440; // handle overnight
+
+      const nextPresets = {
+        morning: startMin <= 360 && endMin >= 720,    // 06:00 - 12:00
+        afternoon: startMin <= 720 && endMin >= 1080, // 12:00 - 18:00
+        night: startMin <= 1080 && endMin >= 1440,    // 18:00 - 00:00
+      };
+      
+      setPresets(nextPresets);
+
       // 1) Local cache so the rider sees the change immediately on reload even
       //    if they're offline at this moment.
-      await AsyncStorage.setItem('@shift_presets', JSON.stringify(presets));
+      await AsyncStorage.setItem('@shift_presets', JSON.stringify(nextPresets));
       await AsyncStorage.setItem('@shift_window', JSON.stringify(window));
 
       // 2) Server-side persistence — PUT /api/v1/shifts/preferences.
       try {
         const { shiftsService } = await import('@/services/api/features/shifts');
         await shiftsService.setPreferences({
-          presets,
+          presets: nextPresets,
           customWindow: {
-            start: to24h(window.start),
-            end: to24h(window.end),
+            start: s24,
+            end: e24,
           },
         });
       } catch (e) {
@@ -180,6 +211,14 @@ export default function ShiftsScreen() {
         ref={scrollRef}
         showsVerticalScrollIndicator={false} 
         scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={['#1800ad']}
+          />
+        }
         onScroll={(e) => {
           const y = e.nativeEvent.contentOffset.y;
           scrollY.current = y;
@@ -243,14 +282,20 @@ export default function ShiftsScreen() {
               <View style={styles.timeSelectionRow}>
                  <View style={styles.timeInput}>
                     <Text style={styles.timeLabel}>{t('shifts.start_mission')}</Text>
-                    <TouchableOpacity style={styles.timeSelector}>
+                    <TouchableOpacity 
+                      style={styles.timeSelector}
+                      onPress={() => setActivePicker('start')}
+                    >
                        <Text style={styles.timeValue}>{window.start}</Text>
                        <Ionicons name="chevron-down" size={14} color={COLORS.primary} />
                     </TouchableOpacity>
                  </View>
                  <View style={styles.timeInput}>
                     <Text style={styles.timeLabel}>{t('shifts.end_mission')}</Text>
-                    <TouchableOpacity style={styles.timeSelector}>
+                    <TouchableOpacity 
+                      style={styles.timeSelector}
+                      onPress={() => setActivePicker('end')}
+                    >
                        <Text style={styles.timeValue}>{window.end}</Text>
                        <Ionicons name="chevron-down" size={14} color={COLORS.primary} />
                     </TouchableOpacity>
@@ -361,6 +406,22 @@ export default function ShiftsScreen() {
           <Text style={styles.versionTag}>{t('shifts.version_info', { version: '4.2.0' })}</Text>
         </View>
       </ScrollView>
+
+      <TimePicker
+        visible={activePicker === 'start'}
+        value={window.start}
+        title={t('shifts.start_mission')}
+        onChange={(val) => setWindow({ ...window, start: val })}
+        onClose={() => setActivePicker(null)}
+      />
+
+      <TimePicker
+        visible={activePicker === 'end'}
+        value={window.end}
+        title={t('shifts.end_mission')}
+        onChange={(val) => setWindow({ ...window, end: val })}
+        onClose={() => setActivePicker(null)}
+      />
 
     </SafeAreaView>
   );

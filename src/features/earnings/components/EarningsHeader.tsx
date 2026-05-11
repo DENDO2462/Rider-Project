@@ -78,7 +78,7 @@ export const EarningsHeader = ({ onMeasureWallet, walletRef }: EarningsHeaderPro
                 <View style={styles.pulseDot} />
                 <Text style={pendingLabelStyle}>+{formatINR(pending)} {t('earnings.pending')}</Text>
               </View>
-              <TouchableOpacity style={styles.historyLink} onPress={() => router.push('/statements')}>
+              <TouchableOpacity style={styles.historyLink} onPress={() => router.push('/account-statements')}>
                 <Text style={historyLinkTextStyle}>{t('profile.statements')}</Text>
                 <Ionicons name="chevron-forward" size={12} color={COLORS.slate[300]} />
               </TouchableOpacity>

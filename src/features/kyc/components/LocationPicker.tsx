@@ -21,6 +21,9 @@ interface LocationPickerProps {
   initialAddress: AddressData;
   onAddressChange: (data: AddressData) => void;
   errorPincode?: string;
+  errorAddress?: string;
+  errorCity?: string;
+  errorState?: string;
 }
 
 const PINCODE_PREFIXES: Record<string, string[]> = {
@@ -33,7 +36,7 @@ const PINCODE_PREFIXES: Record<string, string[]> = {
   'Odisha': ['75', '76', '77'], 'Assam': ['78'], 'Bihar': ['80', '81', '82', '83', '84', '85']
 };
 
-const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: LocationPickerProps) => {
+const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode, errorAddress, errorCity, errorState }: LocationPickerProps) => {
   const mapRef = useRef<MapView | null>(null);
   const [region, setRegion] = useState({
     latitude: 20.5937,
@@ -75,11 +78,11 @@ const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: 
   const handleUpdate = useCallback((key: keyof AddressData, value: string) => {
     const newData = { ...initialAddress, [key]: value };
     onAddressChange(newData);
-    setSuccessFields(prev => ({ ...prev, [key]: value.length > 2 }));
+    setSuccessFields((prev: Partial<Record<keyof AddressData, boolean>>) => ({ ...prev, [key]: value.length > 2 }));
     
     if (key === 'pincode' || key === 'state') {
       const err = validatePincode(newData.pincode, newData.state);
-      setFieldErrors(prev => ({ ...prev, pincode: err || undefined }));
+      setFieldErrors((prev: Partial<Record<keyof AddressData, string>>) => ({ ...prev, pincode: err || undefined }));
     }
   }, [initialAddress, onAddressChange, validatePincode]);
 
@@ -95,7 +98,16 @@ const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: 
           state: addr.region || '',
           pincode: addr.postalCode || '',
         };
-        onAddressChange(mappedData);
+        
+        // Safety guard: only trigger update if data actually changed
+        const hasChanged = 
+          mappedData.address !== initialAddress.address ||
+          mappedData.city !== initialAddress.city ||
+          mappedData.pincode !== initialAddress.pincode;
+
+        if (hasChanged) {
+          onAddressChange(mappedData);
+        }
         
         const successMap: any = {};
         Object.keys(mappedData).forEach(k => successMap[k] = true);
@@ -103,7 +115,7 @@ const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: 
         setFieldErrors({});
       }
     } catch (e) {}
-  }, [onAddressChange]);
+  }, [onAddressChange, initialAddress]);
 
   const syncToCurrentLocation = async () => {
     setIsLocating(true);
@@ -187,26 +199,26 @@ const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: 
       </View>
 
       <View style={styles.formGrid}>
-        <Input 
+        <Input
           label="Full Street Address"
           value={initialAddress.address}
           onChangeText={(v: string) => handleUpdate('address', v)}
           onBlur={handleManualGeocode}
-          multiline
-          numberOfLines={2}
           style={styles.addressInput}
           placeholder="House/Flat No, Sector, Landmark"
-          success={successFields.address}
+          success={successFields.address && !errorAddress}
+          error={errorAddress}
           leftIcon={<Ionicons name="home-outline" size={18} color={COLORS.slate[400]} />}
         />
 
-        <Input 
+        <Input
           label="City / Locality"
           value={initialAddress.city}
           onChangeText={(v: string) => handleUpdate('city', v)}
           onBlur={handleManualGeocode}
           placeholder="Search city"
-          success={successFields.city}
+          success={successFields.city && !errorCity}
+          error={errorCity}
           leftIcon={<Ionicons name="business-outline" size={18} color={COLORS.slate[400]} />}
         />
 
@@ -222,13 +234,14 @@ const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode }: 
 
         <View style={styles.row}>
           <View style={{ flex: 1.4 }}>
-            <Input 
+            <Input
               label="State"
               value={initialAddress.state}
               onChangeText={(v: string) => handleUpdate('state', v)}
               onBlur={handleManualGeocode}
               placeholder="State"
-              success={successFields.state}
+              success={successFields.state && !errorState}
+              error={errorState}
               leftIcon={<Ionicons name="map-outline" size={18} color={COLORS.slate[400]} />}
             />
           </View>
@@ -260,13 +273,13 @@ const styles = StyleSheet.create({
   title: { fontSize: 11, fontWeight: '900', color: COLORS.slate[500], letterSpacing: 1.2 },
   currentLocBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(24, 0, 173, 0.05)', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10 },
   currentLocText: { fontSize: 10, fontWeight: '800', color: COLORS.primary, letterSpacing: 0.5 },
-  mapContainer: { height: vs(200), borderRadius: RADIUS.lg, overflow: 'hidden', marginVertical: SPACING.s, backgroundColor: '#F1F5F9' },
+  mapContainer: { height: vs(140), borderRadius: RADIUS.lg, overflow: 'hidden', marginVertical: SPACING.s, backgroundColor: '#F1F5F9' },
   map: { flex: 1 },
-  markerOverlay: { position: 'absolute', top: '50%', left: '50%', marginLeft: -15, marginTop: -35, alignItems: 'center' },
-  markerPin: { width: 30, height: 30, borderRadius: 15, backgroundColor: COLORS.primary, borderWidth: 4, borderColor: '#FFF', ...SHADOWS.medium, justifyContent: 'center', alignItems: 'center' },
-  markerInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#FFF' },
-  markerShadow: { width: 12, height: 4, borderRadius: 2, backgroundColor: 'rgba(0,0,0,0.2)', marginTop: 4 },
-  formGrid: { marginTop: SPACING.m },
+  markerOverlay: { position: 'absolute', top: '50%', left: '50%', marginLeft: -12, marginTop: -28, alignItems: 'center' },
+  markerPin: { width: 24, height: 24, borderRadius: 12, backgroundColor: COLORS.primary, borderWidth: 3, borderColor: '#FFF', ...SHADOWS.medium, justifyContent: 'center', alignItems: 'center' },
+  markerInner: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#FFF' },
+  markerShadow: { width: 10, height: 3, borderRadius: 1.5, backgroundColor: 'rgba(0,0,0,0.2)', marginTop: 4 },
+  formGrid: { marginTop: SPACING.s },
   addressInput: { fontWeight: 'bold', textAlignVertical: 'top' },
   row: { flexDirection: 'row' },
 });

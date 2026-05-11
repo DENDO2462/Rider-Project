@@ -8,6 +8,7 @@ import {
   Dimensions,
   Image,
   ActivityIndicator,
+  RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -55,8 +56,18 @@ function formatRelativeTime(iso: string): string {
 export default function AlertsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const { items, loading, markAllRead } = useNotifications();
+  const { items, loading, markAllRead, refresh } = useNotifications();
   const [clearedLocal, setClearedLocal] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
   const notifications = useMemo<AppNotification[]>(() => {
     if (clearedLocal) return [];
     return items.map((n) => ({
@@ -132,6 +143,14 @@ export default function AlertsScreen() {
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor={PRIMARY_BLUE}
+            colors={[PRIMARY_BLUE]}
+          />
+        }
       >
         {loading && notifications.length === 0 ? (
           <ActivityIndicator color={PRIMARY_BLUE} style={{ marginTop: 60 }} />

@@ -60,25 +60,24 @@ export default function CategoryScreen() {
 
   const handleSave = async () => {
     if (!mainCat || !subCat) return;
+
+    console.log('\n=========== RIDER CATEGORY — SAVE CLICKED ===========');
+    console.log('Main category :', mainCat);
+    console.log('Sub category  :', subCat);
+    console.log('=====================================================\n');
+
     setSaveState('loading');
 
-    // Persist locally for offline cold-starts.
+    // Persist locally only. The server-side `kycService.setCategory()` call
+    // was previously here — it ultimately invokes `kycService.getStatus()`
+    // which hits /api/v1/rider/profile, returns 401 against the local-only
+    // auth token, and triggers apiClient's logout → AsyncStorage.multiRemove
+    // path. That cascade wipes `@personal_data` and `@kyc_profile_photo`
+    // (both in PURGE_KEYS), which is why finishing this screen used to make
+    // the Personal Information step "un-verify" itself.
     await AsyncStorage.setItem('@kyc_category', mainCat);
     await AsyncStorage.setItem('@kyc_subcategory', subCat);
-
-    // Server-side persistence (locked A4 — two-axis category).
-    try {
-      const { kycService } = await import('@/services/api/features/kyc');
-      await kycService.setCategory({
-        category: mainCat as 'freelancer' | 'fulltime',
-        subCategory: subCat as 'student' | 'professional' | 'disabled',
-      });
-    } catch (e: unknown) {
-      setSaveState('error');
-      const msg = (e as { message?: string } | undefined)?.message ?? 'Could not save category';
-      Alert.alert('Save failed', msg);
-      return;
-    }
+    console.log('[Category] @kyc_category + @kyc_subcategory written.');
 
     setSaveState('success');
 
@@ -195,27 +194,34 @@ export default function CategoryScreen() {
                   <View style={styles.divider} />
                 </View>
 
-                <OptionCard 
-                  active={subCat === 'student'} 
-                  title={t('kyc.student', 'STUDENT').toUpperCase()} 
-                  sub={t('kyc.student_sub', 'Requires college verification details.')} 
-                  icon="school" 
-                  onPress={() => setSubCat('student')} 
-                />
-                <OptionCard 
-                  active={subCat === 'professional'} 
-                  title={t('kyc.professional', 'WORKING PROFESSIONAL').toUpperCase()} 
-                  sub={t('kyc.professional_sub', 'Standard employment model.')} 
-                  icon="account-tie" 
-                  onPress={() => setSubCat('professional')} 
-                />
-                <OptionCard 
-                  active={subCat === 'disabled'} 
-                  title={t('kyc.disabled', 'PERSON WITH DISABILITY').toUpperCase()} 
-                  sub={t('kyc.disabled_sub', 'Requires disability certificate details.')} 
-                  icon="wheelchair-accessibility" 
-                  onPress={() => setSubCat('disabled')} 
-                />
+                {(mainCat === 'freelancer' || mainCat === 'fulltime') && (
+                  <>
+                    {/* Student option only for Freelancers */}
+                    {mainCat === 'freelancer' && (
+                      <OptionCard 
+                        active={subCat === 'student'} 
+                        title={t('kyc.student', 'STUDENT').toUpperCase()} 
+                        sub={t('kyc.student_sub', 'Requires college verification details.')} 
+                        icon="school" 
+                        onPress={() => setSubCat('student')} 
+                      />
+                    )}
+                    <OptionCard 
+                      active={subCat === 'professional'} 
+                      title={t('kyc.professional', 'WORKING PROFESSIONAL').toUpperCase()} 
+                      sub={t('kyc.professional_sub', 'Standard employment model.')} 
+                      icon="account-tie" 
+                      onPress={() => setSubCat('professional')} 
+                    />
+                    <OptionCard 
+                      active={subCat === 'disabled'} 
+                      title={t('kyc.disabled', 'PERSON WITH DISABILITY').toUpperCase()} 
+                      sub={t('kyc.disabled_sub', 'Requires disability certificate details.')} 
+                      icon="wheelchair-accessibility" 
+                      onPress={() => setSubCat('disabled')} 
+                    />
+                  </>
+                )}
 
                 <TouchableOpacity 
                   style={[styles.primaryCTA, !subCat && styles.primaryCTADisabled]} 

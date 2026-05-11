@@ -26,6 +26,7 @@ export const ProfileHeader = forwardRef<View, ProfileHeaderProps>((props, ref) =
     onEditPhoto,
     onShowMenu,
     onLayout,
+    rating,
   } = props;
   const router = useRouter();
   const { t } = useTranslation();
@@ -55,21 +56,17 @@ export const ProfileHeader = forwardRef<View, ProfileHeaderProps>((props, ref) =
             >
               <Text style={styles.helpText}>{t("profile.help")}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.iconBtn}
-              onPress={onShowMenu}
-            >
-              <MaterialCommunityIcons
-                name="dots-vertical"
-                size={24}
-                color="#FFF"
-              />
-            </TouchableOpacity>
           </View>
         </View>
 
         <View style={styles.profileInfoMain}>
-          <Text style={styles.userName}>{riderName}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.userName}>{riderName}</Text>
+            <View style={styles.ratingBadge}>
+              <Ionicons name="star" size={12} color="#FBBF24" />
+              <Text style={styles.ratingText}>{rating || '—'}</Text>
+            </View>
+          </View>
           <Text style={styles.userPhone}>{kycPhone}</Text>
 
           <View style={styles.headerAvatarContainer}>
@@ -170,6 +167,27 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.hero,
     color: "#FFF",
     fontSize: ms(28),
+  },
+  nameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  ratingBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.15)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  ratingText: {
+    color: '#FFF',
+    fontSize: 14,
+    fontWeight: '800',
   },
   userPhone: {
     ...TYPOGRAPHY.bodyLarge,

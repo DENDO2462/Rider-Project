@@ -22,7 +22,7 @@ interface SettingsContextType {
 const SettingsContext = createContext<SettingsContextType | undefined>(undefined);
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [darkMode, setDarkModeState] = useState(false);
+  const [darkMode] = useState(false); // Forced false
   const notifications = true as const;
   const [locationSharing, setLocationSharingState] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -32,8 +32,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         const savedSettings = await AsyncStorage.getItem('@app_settings');
         if (savedSettings) {
-          const { darkMode, locationSharing } = JSON.parse(savedSettings);
-          setDarkModeState(darkMode ?? false);
+          const { locationSharing } = JSON.parse(savedSettings);
           setLocationSharingState(locationSharing ?? true);
         }
       } catch (e) {
@@ -45,9 +44,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     loadSettings();
   }, []);
 
-  const saveSettings = async (updates: Partial<{ darkMode: boolean; locationSharing: boolean }>) => {
+  const saveSettings = async (updates: Partial<{ locationSharing: boolean }>) => {
     try {
-      const current = { darkMode, locationSharing };
+      const current = { locationSharing };
       const next = { ...current, ...updates };
       await AsyncStorage.setItem('@app_settings', JSON.stringify(next));
     } catch (e) {
@@ -55,10 +54,9 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const setDarkMode = useCallback((val: boolean) => {
-    setDarkModeState(val);
-    saveSettings({ darkMode: val });
-  }, [darkMode, locationSharing]);
+  const setDarkMode = useCallback((_val: boolean) => {
+    // Disabled for this update
+  }, []);
 
   // Order-alert notifications must remain enabled. We intentionally swallow
   // any toggle attempts so legacy callers don't crash.
@@ -69,7 +67,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const setLocationSharing = useCallback((val: boolean) => {
     setLocationSharingState(val);
     saveSettings({ locationSharing: val });
-  }, [darkMode, locationSharing]);
+  }, [locationSharing]);
 
   return (
     <SettingsContext.Provider

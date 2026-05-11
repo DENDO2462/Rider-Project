@@ -14,9 +14,11 @@
  * Vibration always fires regardless of audio outcome.
  */
 import { Platform, Vibration } from 'react-native';
-import { Audio } from 'expo-av';
+import { Audio, InterruptionModeAndroid, InterruptionModeIOS } from 'expo-av';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import * as Haptics from 'expo-haptics';
-import * as Notifications from 'expo-notifications';
+
+const isExpoGo = Constants.executionEnvironment === ExecutionEnvironment.StoreClient;
 
 const VIBRATION_PATTERN_MS = Platform.OS === 'android'
   ? [0, 600, 250, 600, 250, 600] // wait, vibrate, pause, vibrate, ...
@@ -51,8 +53,15 @@ async function playLocalSound() {
 }
 
 async function playFallbackSystemTone() {
+  // ⚠️ SDK 53+ restriction: Local/Remote notifications have limited support in Expo Go on Android.
+  if (Platform.OS === 'android' && isExpoGo) {
+    if (__DEV__) console.info('[orderAlert] Skipping system tone (notification) in Expo Go on Android');
+    return;
+  }
+
   // Schedule an immediate local notification with the platform's default
   // tone — works without any bundled audio asset.
+  const Notifications = require('expo-notifications');
   await Notifications.scheduleNotificationAsync({
     content: {
       title: 'New order request',
@@ -66,28 +75,33 @@ async function playFallbackSystemTone() {
 }
 
 /**
- * Fire the full alert: sound + vibration + tactile haptic burst.  Safe to
- * call anywhere; never throws.
+ * Fire the full alert: sound + vibration + tactile haptic burst.
  */
 export async function triggerOrderAlert(): Promise<void> {
-  // Vibration is the most reliable signal — always fire it.
+  // 1. VIBRATION - Fire immediately and aggressively
   try { Vibration.vibrate(VIBRATION_PATTERN_MS); } catch { /* noop */ }
-  try { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); } catch { /* noop */ }
+  try { void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); } catch { /* noop */ }
 
-  // Audio is best-effort.  Try the bundled asset first, fall back to the
-  // platform notification tone, and silently swallow failures.
+  // 2. AUDIO - Configure for foreground ducking
   try {
     await Audio.setAudioModeAsync({
       playsInSilentModeIOS: true,
       shouldDuckAndroid: true,
-      staysActiveInBackground: false,
+      staysActiveInBackground: true,
+      interruptionModeAndroid: InterruptionModeAndroid.DoNotMix,
+      interruptionModeIOS: InterruptionModeIOS.DoNotMix,
     });
-  } catch { /* ignore audio-mode errors */ }
+  } catch { /* ignore */ }
 
+  // 3. PLAYBACK - Try local first, then system
   try {
     await playLocalSound();
   } catch {
-    try { await playFallbackSystemTone(); } catch { /* swallow */ }
+    // If local sound fails (missing asset), we use the system fallback.
+    // On Android, we also try to play a system sound directly if possible.
+    try { 
+      await playFallbackSystemTone(); 
+    } catch { /* swallow */ }
   }
 }
 

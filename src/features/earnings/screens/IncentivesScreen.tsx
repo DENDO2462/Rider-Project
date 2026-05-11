@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Dimensions, ActivityIndicator, RefreshControl } from 'react-native';
 import { Stack, useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -79,36 +79,40 @@ export default function IncentivesScreen() {
   const [milestones, setMilestones] = useState<Incentive[]>([]);
   const [surgeZones, setSurgeZones] = useState<OperatingZone[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+  const [refreshing, setRefreshing] = useState<boolean>(false);
   const [potential, setPotential] = useState<number>(0);
+
+  const loadData = useCallback(async (isManual = false) => {
+    if (isManual) setRefreshing(true);
+    else setLoading(true);
+
+    try {
+      const [incentives, zones] = await Promise.all([
+        earningsService.getIncentives().catch(() => [] as Incentive[]),
+        locationService.listOperatingZones().catch(() => [] as OperatingZone[]),
+      ]);
+      setMilestones(incentives);
+      setSurgeZones(zones.filter((z) => z.demandLevel === 'high' || z.demandLevel === 'very_high'));
+      // Potential = sum of remaining milestone rewards still active
+      const remaining = incentives
+        .filter((i) => i.status === 'active')
+        .reduce((sum, i) => sum + (i.reward || 0), 0);
+      setPotential(remaining);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      let cancelled = false;
-      const load = async () => {
-        setLoading(true);
-        try {
-          const [incentives, zones] = await Promise.all([
-            earningsService.getIncentives().catch(() => [] as Incentive[]),
-            locationService.listOperatingZones().catch(() => [] as OperatingZone[]),
-          ]);
-          if (cancelled) return;
-          setMilestones(incentives);
-          setSurgeZones(zones.filter((z) => z.demandLevel === 'high' || z.demandLevel === 'very_high'));
-          // Potential = sum of remaining milestone rewards still active
-          const remaining = incentives
-            .filter((i) => i.status === 'active')
-            .reduce((sum, i) => sum + (i.reward || 0), 0);
-          setPotential(remaining);
-        } finally {
-          if (!cancelled) setLoading(false);
-        }
-      };
-      void load();
-      return () => {
-        cancelled = true;
-      };
-    }, []),
+      void loadData();
+    }, [loadData]),
   );
+
+  const onRefresh = useCallback(() => {
+    void loadData(true);
+  }, [loadData]);
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
@@ -131,6 +135,14 @@ export default function IncentivesScreen() {
         contentContainerStyle={styles.scrollContent} 
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={[PRIMARY_BLUE]}
+          />
+        }
         onScroll={(e) => setScrollY(e.nativeEvent.contentOffset.y)}
         onScrollBeginDrag={onScrollBeginDrag}
         onMomentumScrollEnd={onMomentumScrollEnd}
@@ -208,8 +220,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    height: 220,
-
+    height: 260,
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
     paddingHorizontal: 25,
@@ -225,29 +236,31 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(255,255,255,0.15)',
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 20,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: '#FFF',
     marginBottom: 15,
   },
+  headerTitle: {
+    fontSize: 26,
+    fontWeight: '900',
+    color: '#FFF',
+    marginBottom: 20,
+  },
   potentialBox: {
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    padding: 15,
-    borderRadius: 20,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    padding: 20,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
   },
   potentialLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: 'rgba(255,255,255,0.7)',
-    marginBottom: 5,
+    fontSize: 10,
+    fontWeight: '800',
+    color: 'rgba(255,255,255,0.8)',
+    marginBottom: 8,
     textTransform: 'uppercase',
-    letterSpacing: 1,
+    letterSpacing: 1.5,
   },
   potentialValue: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: '900',
     color: '#FFF',
   },

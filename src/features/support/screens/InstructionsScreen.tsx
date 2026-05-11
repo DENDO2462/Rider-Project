@@ -22,27 +22,47 @@ import { ms, vs } from '@/shared/utils/responsive';
 const { width } = Dimensions.get('window');
 const PRIMARY_BLUE = '#1800ad';
 
+import { ActivityIndicator } from 'react-native';
+import { supportService, type InstructionStep } from '@/services/api/features/support';
+
 export default function InstructionScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const bgColor = useThemeColor({}, 'background');
+  const textColor = useThemeColor({}, 'text');
+
+  const [steps, setSteps] = useState<InstructionStep[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const fadeAnim = useRef(new Animated.Value(0)).current;
   const slideAnim = useRef(new Animated.Value(30)).current;
 
   useEffect(() => {
-    Animated.parallel([
-      Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
-      Animated.spring(slideAnim, { toValue: 0, tension: 50, friction: 8, useNativeDriver: true }),
-    ]).start();
-  }, []);
+    let cancelled = false;
+    
+    const load = async () => {
+      setLoading(true);
+      try {
+        const data = await supportService.getInstructions();
+        if (!cancelled) {
+          setSteps(data);
+        }
+      } catch {
+        if (!cancelled) setSteps([]);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          Animated.parallel([
+            Animated.timing(fadeAnim, { toValue: 1, duration: 800, useNativeDriver: true }),
+            Animated.spring(slideAnim, { toValue: 0, tension: 50, friction: 8, useNativeDriver: true }),
+          ]).start();
+        }
+      }
+    };
 
-  const steps = [
-    { id: '1', title: t('instructions.steps.s1_title'), desc: t('instructions.steps.s1_desc'), icon: 'power' },
-    { id: '2', title: t('instructions.steps.s2_title'), desc: t('instructions.steps.s2_desc'), icon: 'gesture-tap' },
-    { id: '3', title: t('instructions.steps.s3_title'), desc: t('instructions.steps.s3_desc'), icon: 'map-marker-distance' },
-    { id: '4', title: t('instructions.steps.s4_title'), desc: t('instructions.steps.s4_desc'), icon: 'finance' },
-  ];
+    void load();
+    return () => { cancelled = true; };
+  }, []);
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
@@ -79,7 +99,20 @@ export default function InstructionScreen() {
             { opacity: fadeAnim, transform: [{ translateY: slideAnim }] }
           ]}
         >
-          {steps.map((step, index) => (
+          {loading ? (
+            <View style={{ paddingVertical: 100, alignItems: 'center' }}>
+               <ActivityIndicator size="large" color={PRIMARY_BLUE} />
+               <Text style={{ marginTop: 20, color: '#94A3B8', fontWeight: '800' }}>{t('common.loading')}</Text>
+            </View>
+          ) : steps.length === 0 ? (
+            <View style={{ paddingVertical: 100, alignItems: 'center' }}>
+               <MaterialCommunityIcons name="information-off-outline" size={48} color="#94A3B8" />
+               <Text style={{ marginTop: 20, color: '#94A3B8', fontWeight: '800', textAlign: 'center' }}>
+                 No published instructions available at the moment.
+               </Text>
+            </View>
+          ) : (
+            steps.map((step, index) => (
             <View key={step.id} style={styles.stepRow}>
                <View style={styles.timelineArea}>
                   <View style={[styles.stepCircle, { backgroundColor: PRIMARY_BLUE }]}>
@@ -97,7 +130,8 @@ export default function InstructionScreen() {
                   <Text style={styles.stepDesc}>{step.desc}</Text>
                </View>
             </View>
-          ))}
+            ))
+          )}
 
           <TouchableOpacity style={styles.confirmBtn} onPress={() => router.back()}>
              <LinearGradient colors={[PRIMARY_BLUE, '#2563EB']} style={styles.btnGrad}>

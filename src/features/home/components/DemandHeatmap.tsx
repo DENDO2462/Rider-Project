@@ -1,6 +1,7 @@
 import React, { useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
 import { View, StyleSheet, Dimensions } from 'react-native';
 import { MapView, Circle, PROVIDER_GOOGLE } from '@/shared/components/map/MapView';
+import * as Location from 'expo-location';
 import { useLocation } from '@/features/map/hooks/useLocation';
 import { useDemandData, DemandPoint } from '@/features/home/hooks/useDemandData';
 
@@ -16,13 +17,31 @@ export const DemandHeatmap = forwardRef<DemandHeatmapRef, { isFullScreen?: boole
     const { demandPoints } = useDemandData();
     const mapRef = useRef<MapView>(null);
 
-    const locateUser = () => {
-      if (mapRef.current && location) {
+    const locateUser = async () => {
+      let target = location;
+      if (!target) {
+        try {
+          const { status } = await Location.requestForegroundPermissionsAsync();
+          if (status === 'granted') {
+            const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High });
+            target = {
+              latitude: current.coords.latitude,
+              longitude: current.coords.longitude,
+              heading: current.coords.heading,
+              speed: current.coords.speed,
+            };
+          }
+        } catch (e) {
+          if (__DEV__) console.warn('Failed to get one-time location:', e);
+        }
+      }
+
+      if (mapRef.current && target) {
         mapRef.current.animateToRegion({
-          latitude: location.latitude,
-          longitude: location.longitude,
-          latitudeDelta: 0.05,
-          longitudeDelta: 0.05,
+          latitude: target.latitude,
+          longitude: target.longitude,
+          latitudeDelta: 0.01,
+          longitudeDelta: 0.01,
         }, 1000);
       }
     };
@@ -31,16 +50,19 @@ export const DemandHeatmap = forwardRef<DemandHeatmapRef, { isFullScreen?: boole
       locateUser
     }));
 
+    // Only auto-locate on the very first valid location we get
+    const hasAutoLocated = useRef(false);
     useEffect(() => {
-      if (location) {
+      if (location && !hasAutoLocated.current) {
         locateUser();
+        hasAutoLocated.current = true;
       }
-    }, [location?.latitude, location?.longitude]);
+    }, [location]);
 
     return (
       <View style={styles.container}>
         <MapView
-          ref={mapRef}
+          ref={mapRef as any}
           provider={PROVIDER_GOOGLE}
           style={styles.map}
           initialRegion={{
@@ -56,30 +78,33 @@ export const DemandHeatmap = forwardRef<DemandHeatmapRef, { isFullScreen?: boole
           rotateEnabled={false}
           pitchEnabled={false}
         >
-          {demandPoints.map((point: DemandPoint) => (
-            <React.Fragment key={point.id}>
-              <Circle
-                center={{ latitude: point.latitude, longitude: point.longitude }}
-                radius={400}
-                fillColor={point.weight > 0.7 
-                  ? 'rgba(239, 68, 68, 0.15)' 
-                  : point.weight > 0.4 
-                  ? 'rgba(245, 158, 11, 0.15)' 
-                  : 'rgba(16, 185, 129, 0.1)'}
-                strokeColor="transparent"
-              />
-              <Circle
-                center={{ latitude: point.latitude, longitude: point.longitude }}
-                radius={150}
-                fillColor={point.weight > 0.7 
-                  ? 'rgba(239, 68, 68, 0.4)' 
-                  : point.weight > 0.4 
-                  ? 'rgba(245, 158, 11, 0.4)' 
-                  : 'rgba(16, 185, 129, 0.4)'}
-                strokeColor="transparent"
-              />
-            </React.Fragment>
-          ))}
+          {demandPoints.map((point: DemandPoint) => {
+            const KeyedFragment = React.Fragment as any;
+            return (
+              <KeyedFragment key={point.id}>
+                <Circle
+                  center={{ latitude: point.latitude, longitude: point.longitude }}
+                  radius={400}
+                  fillColor={point.weight > 0.7 
+                    ? 'rgba(239, 68, 68, 0.15)' 
+                    : point.weight > 0.4 
+                    ? 'rgba(245, 158, 11, 0.15)' 
+                    : 'rgba(16, 185, 129, 0.1)'}
+                  strokeColor="transparent"
+                />
+                <Circle
+                  center={{ latitude: point.latitude, longitude: point.longitude }}
+                  radius={150}
+                  fillColor={point.weight > 0.7 
+                    ? 'rgba(239, 68, 68, 0.4)' 
+                    : point.weight > 0.4 
+                    ? 'rgba(245, 158, 11, 0.4)' 
+                    : 'rgba(16, 185, 129, 0.4)'}
+                  strokeColor="transparent"
+                />
+              </KeyedFragment>
+            );
+          })}
         </MapView>
       </View>
     );

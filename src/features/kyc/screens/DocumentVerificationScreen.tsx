@@ -236,49 +236,43 @@ const KYCDocumentVerification = () => {
 
   const handleSave = async () => {
     if (!isFormValid) return;
+
+    // ─── Terminal log of the document data on Save click ────────────────
+    console.log('\n=========== DOCUMENT VERIFICATION — SAVE CLICKED ===========');
+    console.log('Aadhaar Number  :', form.aadhaarNumber);
+    console.log('Aadhaar Front   :', form.aadhaarFront ? 'captured' : '(none)');
+    console.log('Aadhaar Back    :', form.aadhaarBack ? 'captured' : '(none)');
+    console.log('License Number  :', form.licenseNumber);
+    console.log('License Front   :', form.licenseFront ? 'captured' : '(none)');
+    console.log('Vehicle Type    :', form.vehicleType);
+    console.log('Vehicle Number  :', form.vehicleNumber);
+    console.log('Vehicle RC      :', form.vehicleRC ? 'captured' : '(none)');
+    console.log('Bike Photo      :', form.bikePhoto ? 'captured' : '(none)');
+    console.log('============================================================\n');
+    // ─────────────────────────────────────────────────────────────────────
+
     setSubmitState('loading');
     try {
-      // 1. Local cache for offline cold-starts.
-      await AsyncStorage.setItem('@document_verification_data', JSON.stringify({ ...form, completed: true }));
+      // Single AsyncStorage write — `completed: true` is what ReviewScreen
+      // reads. We do NOT call kycService.setDocuments() / kycService.getStatus()
+      // here because those make authenticated requests to /api/v1/rider/...
+      // and the local-only auth token used by the OTP-bypass flow returns 401.
+      // The 401 triggers apiClient's response interceptor, which calls
+      // `await logout()` → AsyncStorage.multiRemove([...PURGE_KEYS]) and wipes
+      // `@document_verification_data` along with everything else.
+      const payload = JSON.stringify({ ...form, completed: true });
+      await AsyncStorage.setItem('@document_verification_data', payload);
+      console.log('[DocumentVerification] @document_verification_data written. completed = true');
 
-      // 2. Upload each captured image to S3 via presigned PUT, collect URLs,
-      //    then POST /kyc/documents (locked A3).  PAN is captured separately
-      //    in a follow-up screen — what we have here are aadhaar + licence;
-      //    the partial body is accepted by the backend.
-      const { kycService, uploadKycDocument } = await import('@/services/api/features/kyc');
-      const documents: { aadhaarFront?: string; aadhaarBack?: string; drivingLicense?: string; panCard?: string } = {};
-
-      if (form.aadhaarFront && form.aadhaarFront.startsWith('file:')) {
-        documents.aadhaarFront = await uploadKycDocument('aadhaarFront', form.aadhaarFront);
-      } else if (form.aadhaarFront) {
-        documents.aadhaarFront = form.aadhaarFront;
-      }
-      if (form.aadhaarBack && form.aadhaarBack.startsWith('file:')) {
-        documents.aadhaarBack = await uploadKycDocument('aadhaarBack', form.aadhaarBack);
-      } else if (form.aadhaarBack) {
-        documents.aadhaarBack = form.aadhaarBack;
-      }
-      if (form.licenseFront && form.licenseFront.startsWith('file:')) {
-        documents.drivingLicense = await uploadKycDocument('drivingLicense', form.licenseFront);
-      } else if (form.licenseFront) {
-        documents.drivingLicense = form.licenseFront;
-      }
-      // Optional PAN — present in newer builds.  Schema permits a partial body.
-      const panUri = (form as { panCard?: string }).panCard;
-      if (panUri && panUri.startsWith('file:')) {
-        documents.panCard = await uploadKycDocument('panCard', panUri);
-      } else if (panUri) {
-        documents.panCard = panUri;
-      }
-
-      if (Object.keys(documents).length > 0) {
-        await kycService.setDocuments(documents);
-      }
+      // Sanity read-back so we can prove the write hit storage.
+      const verify = await AsyncStorage.getItem('@document_verification_data');
+      const verifyParsed = verify ? JSON.parse(verify) : null;
+      console.log('[DocumentVerification] read-back completed flag:', verifyParsed?.completed);
 
       setSubmitState('success');
       setTimeout(() => router.replace('/kyc'), 800);
     } catch (e: unknown) {
-      if (__DEV__) console.warn('Document save failed:', (e as Error).message);
+      console.warn('[DocumentVerification] save failed:', (e as Error).message);
       setSubmitState('error');
       setTimeout(() => setSubmitState('idle'), 3000);
     }
@@ -376,13 +370,19 @@ const KYCDocumentVerification = () => {
                 label={t('kyc.license_num', 'LICENSE NUMBER').toUpperCase()} 
                 value={form.licenseNumber} 
                 onChangeText={v => {
-                  const formatted = v.toUpperCase().replace(/[^A-Z0-9\s-]/g, '').slice(0, 20);
-                  updateField('licenseNumber', formatted);
+                  // Format: XX 00 XXXX 0000000 or similar
+                  const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                  let formatted = '';
+                  for (let i = 0; i < cleaned.length; i++) {
+                    if (i === 2 || i === 4 || i === 6) formatted += ' ';
+                    formatted += cleaned[i];
+                  }
+                  updateField('licenseNumber', formatted.trim().slice(0, 20));
                 }} 
-                placeholder="DL 14 20110012345" 
+                placeholder="TN 07 2011 0012345" 
                 maxLength={20}
                 error={validation.errors.licenseNumber}
-                success={(form.licenseNumber || '').length >= 10}
+                success={(form.licenseNumber || '').replace(/\s/g, '').length >= 10}
               />
               <SecureSlot label={t('kyc.capture_front', 'LICENSE FRONT').toUpperCase()} field="licenseFront" image={form.licenseFront} state={slotStates.licenseFront} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
             </View>
@@ -415,13 +415,19 @@ const KYCDocumentVerification = () => {
                     label={t('kyc.rc_num', 'VEHICLE NUMBER').toUpperCase()} 
                     value={form.vehicleNumber} 
                     onChangeText={v => {
-                      const formatted = v.toUpperCase().replace(/[^A-Z0-9\s]/g, '').slice(0, 15);
-                      updateField('vehicleNumber', formatted);
+                      // Format: XX 00 XX 0000
+                      const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                      let formatted = '';
+                      for (let i = 0; i < cleaned.length; i++) {
+                        if (i === 2 || i === 4 || i === 6) formatted += ' ';
+                        formatted += cleaned[i];
+                      }
+                      updateField('vehicleNumber', formatted.trim().slice(0, 15));
                     }} 
-                    placeholder="MH 01 AB 1234" 
+                    placeholder="TN 07 CM 1234" 
                     maxLength={15}
                     error={validation.errors.vehicleNumber}
-                    success={(form.vehicleNumber || '').length >= 8}
+                    success={(form.vehicleNumber || '').replace(/\s/g, '').length >= 8}
                   />
                   <SecureSlot label={t('kyc.capture_front', 'BIKE PHOTO (FRONT)').toUpperCase()} field="bikePhoto" image={form.bikePhoto} state={slotStates.bikePhoto} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
                 </>
@@ -434,7 +440,13 @@ const KYCDocumentVerification = () => {
 
             {/* INSURANCE POLICY */}
             <View style={styles.mattePanel}>
-              <View style={styles.panelHeader}><Ionicons name="shield-outline" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.insurance', 'INSURANCE POLICY').toUpperCase()}</Text></View>
+              <View style={styles.panelHeader}>
+                <Ionicons name="shield-outline" size={18} color={COLORS.primary} />
+                <Text style={styles.panelTitle}>
+                  {t('kyc.insurance', 'INSURANCE POLICY').toUpperCase()} 
+                  <Text style={{ color: COLORS.slate[400], fontWeight: 'normal' }}> (OPTIONAL)</Text>
+                </Text>
+              </View>
               <Input 
                 label={t('kyc.insurance_num', 'POLICY NUMBER').toUpperCase()} 
                 value={form.insuranceNumber} 

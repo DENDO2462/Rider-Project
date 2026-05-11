@@ -19,6 +19,10 @@ const PURGE_KEYS = [
   '@rider_name', '@profile_image', '@kyc_profile_photo',
   '@personal_data', '@bank_data', '@order_stats',
   '@wallet_balance', '@seconds_online',
+  // NOTE: '@kyc_skipped' is intentionally NOT purged here. If the rider
+  // chose Skip on /kyc/pending we want that override to survive the
+  // background-401-driven logouts the local-only token can trigger,
+  // otherwise they get bounced to /login between screens.
 ];
 
 export interface User {
@@ -74,6 +78,10 @@ export const useAuthStore = create<AuthState>()((set) => ({
       refreshTokenExpiresAt: now + payload.refreshExpiresIn * 1000,
     };
     await secureTokenStore.save(bundle);
+    
+    // Persist user object
+    await AsyncStorage.setItem('@auth_user', JSON.stringify(payload.user));
+
     set({
       token: bundle.accessToken,
       refreshToken: bundle.refreshToken,
@@ -109,7 +117,7 @@ export const useAuthStore = create<AuthState>()((set) => ({
     socketClient.disconnect();
     await secureTokenStore.clear();
     try {
-      await AsyncStorage.multiRemove(PURGE_KEYS);
+      await AsyncStorage.multiRemove([...PURGE_KEYS, '@auth_user']);
     } catch {
       /* best-effort */
     }
@@ -135,12 +143,21 @@ export const useAuthStore = create<AuthState>()((set) => ({
         set({ isHydrating: false });
         return;
       }
+
+      // Rehydrate user object
+      let user = null;
+      try {
+        const userJson = await AsyncStorage.getItem('@auth_user');
+        if (userJson) user = JSON.parse(userJson);
+      } catch (e) {
+        console.error('Failed to rehydrate user', e);
+      }
+
       set({
         token: bundle.accessToken,
         refreshToken: bundle.refreshToken,
         accessTokenExpiresAt: bundle.accessTokenExpiresAt,
-        // User object is not persisted — first API call will hydrate it.
-        // Keep isAuthenticated: true so the UI doesn't flash /login.
+        user,
         isAuthenticated: true,
         isHydrating: false,
       });

@@ -13,15 +13,22 @@ import { ms, s, vs } from '@/shared/utils/responsive';
 
 interface InputProps extends TextInputProps {
   label?: string;
+  value?: string;
+  onChangeText?: (text: string) => void;
   disallowSpecialChars?: boolean;
   autoSaveKey?: string;
   prefix?: string;
   error?: string;
   success?: boolean;
   leftIcon?: React.ReactNode;
+  style?: any;
+  containerStyle?: any;
+  multiline?: boolean;
+  onFocus?: (e: any) => void;
+  onBlur?: (e: any) => void;
 }
 
-export const Input = ({ label, disallowSpecialChars, autoSaveKey, value, onChangeText, prefix, error, success, leftIcon, ...props }: InputProps) => {
+export const Input = ({ label, disallowSpecialChars, autoSaveKey, value, onChangeText, prefix, error, success, leftIcon, containerStyle, ...props }: InputProps) => {
   const [internalValue, setInternalValue] = useState(value || '');
   const [isFocused, setIsFocused] = useState(false);
   const focusAnim = useState(new Animated.Value(0))[0];
@@ -83,7 +90,7 @@ export const Input = ({ label, disallowSpecialChars, autoSaveKey, value, onChang
   });
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, containerStyle]}>
       {label && <Text style={[styles.label, { color: isFocused ? COLORS.primary : COLORS.slate[500] }]}>{label}</Text>}
       <Animated.View style={[
         styles.inputWrapper, 
@@ -102,11 +109,11 @@ export const Input = ({ label, disallowSpecialChars, autoSaveKey, value, onChang
           placeholderTextColor="#94A3B8"
           value={internalValue}
           onChangeText={handleChangeText}
-          onFocus={(e) => {
+          onFocus={(e: any) => {
             setIsFocused(true);
             props.onFocus?.(e);
           }}
-          onBlur={(e) => {
+          onBlur={(e: any) => {
             setIsFocused(false);
             props.onBlur?.(e);
           }}

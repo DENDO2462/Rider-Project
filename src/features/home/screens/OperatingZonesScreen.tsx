@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter, useLocalSearchParams } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import * as Location from 'expo-location';
 import { locationService, type OperatingZone } from "@/services/api/features/location";
 import {
   Alert,
@@ -10,8 +11,9 @@ import {
   Text,
   TouchableOpacity,
   View,
+  RefreshControl,
 } from "react-native";
-import MapView, { Circle, Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import { MapView, Circle, Marker, PROVIDER_GOOGLE } from "@/shared/components/map/MapView";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 // Providers & Hooks
@@ -37,15 +39,28 @@ export default function OperatingZonesScreen() {
   const scrollRef = useRef<ScrollView>(null);
   const [isChanging, setIsChanging] = React.useState(false);
   const [zones, setZones] = useState<OperatingZone[]>([]);
+  const [detectedAddress, setDetectedAddress] = useState<string | null>(null);
+  const [showCurrentMarker, setShowCurrentMarker] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadZones = useCallback(async () => {
+    try {
+      const list = await locationService.listOperatingZones();
+      setZones(list);
+    } catch (e) {
+      /* silent fallback */
+    }
+  }, []);
 
   useEffect(() => {
-    let cancelled = false;
-    locationService
-      .listOperatingZones()
-      .then((list) => { if (!cancelled) setZones(list); })
-      .catch(() => { /* silent fallback */ });
-    return () => { cancelled = true; };
-  }, []);
+    void loadZones();
+  }, [loadZones]);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadZones();
+    setRefreshing(false);
+  }, [loadZones]);
 
   // Precision Refs
   const refs = {
@@ -73,24 +88,53 @@ export default function OperatingZonesScreen() {
   const cardColor = useThemeColor({}, "card");
   const borderColor = useThemeColor({}, "border");
 
-  const handleRequestChange = () => {
+  const handleRequestChange = async () => {
     setIsChanging(true);
+    setDetectedAddress(null);
+    setShowCurrentMarker(false);
     
-    // Showcase location: Animate map to current location
-    if (mapRef.current && location) {
-      mapRef.current.animateToRegion({
-        latitude: location.latitude,
-        longitude: location.longitude,
-        latitudeDelta: 0.01,
-        longitudeDelta: 0.01,
-      }, 1500);
-    }
+    try {
+      // 1. Precise location detection
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Location access is required to detect your current zone.');
+        setIsChanging(false);
+        return;
+      }
 
-    // Delay navigation to allow showcase
-    setTimeout(() => {
-      router.push('/zone-change-success');
+      const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const { latitude, longitude } = pos.coords;
+
+      // 2. Showcase on map
+      setShowCurrentMarker(true);
+      if (mapRef.current) {
+        mapRef.current.animateToRegion({
+          latitude,
+          longitude,
+          latitudeDelta: 0.005,
+          longitudeDelta: 0.005,
+        }, 1500);
+      }
+
+      // 3. Reverse geocode for "Showcase"
+      const [addr] = await Location.reverseGeocodeAsync({ latitude, longitude });
+      if (addr) {
+        const cityStr = addr.city || addr.district || addr.region || 'Detected Location';
+        const streetStr = addr.street || addr.name || '';
+        setDetectedAddress(`${streetStr}${streetStr ? ', ' : ''}${cityStr}`);
+      }
+
+      // 4. Delay navigation to allow showcase
+      setTimeout(() => {
+        router.push('/zone-change-success');
+        setIsChanging(false);
+        setShowCurrentMarker(false);
+      }, 3000);
+    } catch (error) {
+      console.error('Location detection failed:', error);
+      Alert.alert('Detection Failed', 'Could not verify your location. Please try again.');
       setIsChanging(false);
-    }, 2000);
+    }
   };
 
   return (
@@ -123,6 +167,22 @@ export default function OperatingZonesScreen() {
             strokeColor={PRIMARY_BLUE}
             strokeWidth={1}
           />
+
+          {showCurrentMarker && location && (
+            <Marker
+              coordinate={{
+                latitude: location.latitude,
+                longitude: location.longitude,
+              }}
+              title="You are here"
+              description={detectedAddress || "Detecting..."}
+            >
+              <View style={styles.markerContainer}>
+                <View style={styles.markerPulse} />
+                <View style={styles.markerDot} />
+              </View>
+            </Marker>
+          )}
         </MapView>
 
         <SafeAreaView edges={["top"]} style={styles.headerOverlay}>
@@ -141,6 +201,14 @@ export default function OperatingZonesScreen() {
         ref={scrollRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor={PRIMARY_BLUE}
+            colors={[PRIMARY_BLUE]}
+          />
+        }
       >
         <View style={styles.cardOverlap}>
           <View ref={refs.card} onLayout={onLayoutTarget('card')}>
@@ -167,7 +235,20 @@ export default function OperatingZonesScreen() {
       {isChanging && (
         <View style={styles.loadingOverlay}>
           <View style={styles.loadingCard}>
-             <Text style={styles.loadingText}>{t('zones.validating_location', 'Validating Location...')}</Text>
+             <View style={styles.detectingHeader}>
+                <Ionicons name="location" size={24} color={PRIMARY_BLUE} />
+                <Text style={styles.loadingText}>
+                  {detectedAddress ? 'LOCATION VERIFIED' : t('zones.detecting_location', 'DETECTING LOCATION...')}
+                </Text>
+             </View>
+             {detectedAddress && (
+               <Text style={styles.addressText} numberOfLines={2}>
+                 {detectedAddress}
+               </Text>
+             )}
+             <View style={styles.detectingBar}>
+                <View style={[styles.detectingProgress, { width: detectedAddress ? '100%' : '60%' }]} />
+             </View>
           </View>
         </View>
       )}
@@ -246,8 +327,52 @@ const styles = StyleSheet.create({
     elevation: 10,
   },
   loadingText: {
-    fontSize: 14,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "900",
     color: PRIMARY_BLUE,
+    letterSpacing: 1,
+  },
+  detectingHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 8,
+  },
+  addressText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#1E293B',
+    marginBottom: 15,
+    textAlign: 'center',
+  },
+  detectingBar: {
+    width: 200,
+    height: 4,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  detectingProgress: {
+    height: '100%',
+    backgroundColor: PRIMARY_BLUE,
+  },
+  markerContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markerDot: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: PRIMARY_BLUE,
+    borderWidth: 3,
+    borderColor: '#FFF',
+  },
+  markerPulse: {
+    position: 'absolute',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(24, 0, 173, 0.2)',
   },
 });

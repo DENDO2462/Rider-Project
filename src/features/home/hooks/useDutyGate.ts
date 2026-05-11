@@ -12,6 +12,7 @@
  */
 import { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { riderService, type KycStatus } from '@/services/api/features/rider';
 import { walletService, type WalletBalance } from '@/services/api/features/wallet';
@@ -35,6 +36,16 @@ export function useDutyGate(): DutyGate {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
+      // Local override — Skip button on /kyc/pending sets this so the rider
+      // can use the app without waiting for admin verification.
+      const skipped = await AsyncStorage.getItem('@kyc_skipped').catch(() => null);
+      if (skipped === 'true') {
+        setKycStatus('verified');
+        const balance = await walletService.getBalance().catch(() => null);
+        if (balance) setWalletBalance(balance);
+        return;
+      }
+
       const [profile, balance] = await Promise.all([
         riderService.getProfile().catch(() => null),
         walletService.getBalance().catch(() => null),

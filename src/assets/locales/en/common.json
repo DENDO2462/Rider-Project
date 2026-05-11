@@ -56,7 +56,8 @@
       "safety_sub": "Mandatory daily pre-shift safety verification form."
     },
     "trans_batch": "5 batch deliveries",
-    "trans_quick": "Quick drop-off"
+    "trans_quick": "Quick drop-off",
+    "no_transactions": "THERE IS NO HISTORY OF TRANSACTIONS"
   },
   "auth": {
     "login_title": "Rider Operations",
@@ -233,6 +234,9 @@
     "history_section": "RECENT SETTLEMENTS",
     "view_invoice": "View Invoice",
     "load_earlier": "LOAD EARLIER ACTIVITY",
+    "filter_all": "ALL",
+    "filter_credited": "CREDITED",
+    "filter_debited": "DEBITED",
     "types": {
       "earning": "Order Mission #{{id}}",
       "withdrawal": "Payout to Bank",
@@ -290,7 +294,8 @@
     "cancelled": "Cancelled",
     "order_contents": "Order Contents",
     "my_qr": "My QR",
-    "scan_qr": "Scan QR"
+    "scan_qr": "Scan QR",
+    "no_history": "THERE IS NO HISTORY OF ORDERS"
   },
   "shifts": {
     "partner_account": "Partner Account",

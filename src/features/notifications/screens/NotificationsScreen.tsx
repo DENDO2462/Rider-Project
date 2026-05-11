@@ -6,7 +6,8 @@ import {
   ScrollView, 
   TouchableOpacity, 
   Platform, 
-  Dimensions 
+  Dimensions,
+  RefreshControl 
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons, FontAwesome5 } from '@expo/vector-icons';
@@ -52,7 +53,17 @@ export default function Notifications() {
   const cardColor = useThemeColor({}, 'card');
   const borderColor = useThemeColor({}, 'border');
 
-  const { items, loading, markRead, markAllRead } = useNotifications();
+  const { items, loading, markRead, markAllRead, refresh } = useNotifications();
+
+  const [refreshing, setRefreshing] = React.useState(false);
+  const onRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
 
   const getIcon = (type: string, color: string) => {
     const style = TYPE_STYLE[type];
@@ -95,9 +106,17 @@ export default function Notifications() {
         style={styles.listContainer}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl 
+            refreshing={refreshing} 
+            onRefresh={onRefresh} 
+            tintColor="#FFF"
+            colors={[PRIMARY_BLUE]}
+          />
+        }
       >
         <View style={styles.sectionHeader}>
-          <Text style={[styles.sectionTitle, { color: subtextColor }]}>RECENT ACTIVITY</Text>
+          <Text style={[styles.sectionTitle, { color: '#FFF' }]}>RECENT ACTIVITY</Text>
         </View>
 
         {items.length === 0 && !loading ? (
