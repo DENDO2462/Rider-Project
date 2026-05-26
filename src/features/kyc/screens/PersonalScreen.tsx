@@ -384,15 +384,12 @@ const KYCPersonalScreen = () => {
 
               <View style={styles.gridRow}>
                 <View style={{ flex: 1 }}>
-                  <Input
-                    label={t('kyc.age', 'AGE').toUpperCase()}
-                    value={form.age}
-                    placeholder="--"
-                    editable={false}
-                    selectTextOnFocus={false}
-                    error={errors.age}
-                    style={styles.readOnlyInput}
-                  />
+                  <Text style={styles.inputMicroLabel}>{t('kyc.age', 'AGE').toUpperCase()}</Text>
+                  <View style={styles.calculatedBox}>
+                    <Text style={styles.calculatedText}>
+                      {form.age ? `${form.age} ${t('common.years', 'Years')}` : '--'}
+                    </Text>
+                  </View>
                 </View>
                 <View style={{ width: 12 }} />
                 <View style={{ flex: 1.5 }}>
@@ -540,7 +537,7 @@ const KYCPersonalScreen = () => {
                 {altOtp.map((digit: string, i: number) => (
                   <TextInput
                     key={i}
-                    ref={(ref: TextInput | null) => { otpInputs.current[i] = ref; }}
+                    ref={(ref: any) => { otpInputs.current[i] = ref; }}
                     style={styles.modalOtpInput}
                     keyboardType="number-pad"
                     maxLength={1}
@@ -635,6 +632,20 @@ const styles = StyleSheet.create({
   bloodBoxTextActive: { color: '#FFF' },
   fieldErrorText: { fontSize: 11, color: '#EF4444', marginTop: 6, marginLeft: 4, fontWeight: '600' },
   readOnlyInput: { color: COLORS.slate[500], backgroundColor: 'transparent' },
+  calculatedBox: {
+    height: vs(56),
+    borderRadius: RADIUS.lg,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    justifyContent: 'center',
+    paddingHorizontal: ms(16),
+  },
+  calculatedText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.slate[500],
+  },
   mainAvatarError: { borderColor: '#EF4444' },
 
   primaryCTA: { height: 64, borderRadius: RADIUS.xl, overflow: 'hidden', marginTop: SPACING.l, ...SHADOWS.medium },

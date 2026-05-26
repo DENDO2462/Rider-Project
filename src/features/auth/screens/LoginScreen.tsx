@@ -135,7 +135,7 @@ export default function LoginScreen() {
               <View style={styles.logoRow}>
                 <View style={styles.logoBox}>
                   <Image 
-                    source={require('@/assets/images/logo.png')} 
+                    source={require('@/assets/images/logo1.png')} 
                     style={styles.logo} 
                     resizeMode="contain" 
                   />

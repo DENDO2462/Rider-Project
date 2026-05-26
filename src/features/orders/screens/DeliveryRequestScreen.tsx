@@ -58,7 +58,6 @@ export default function DeliveryRequestScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { trackOrderAction } = useUser();
-  const [timeLeft, setTimeLeft] = useState(45);
   const soundRef = useRef<Audio.Sound | null>(null);
   const appState = useRef(AppState.currentState);
   const timerRef = useRef<any>(null);
@@ -192,24 +191,15 @@ export default function DeliveryRequestScreen() {
     }
   };
 
-  // 3. Auto-Decline Timer & Logic
-  useEffect(() => {
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => Math.max(0, prev - 1));
-    }, 1000);
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-  }, []);
 
   // Handle timeout logic separately to avoid "update during render" errors
   useEffect(() => {
-    if (timeLeft <= 0) {
+    if (hookSecondsLeft <= 0 && liveOffer) {
       stopAllAlerts();
       trackOrderAction("declined");
       router.replace("/warning");
     }
-  }, [timeLeft]);
+  }, [hookSecondsLeft, liveOffer]);
 
   const handleAccept = async () => {
     if (!orderData.orderId) {
@@ -228,7 +218,7 @@ export default function DeliveryRequestScreen() {
     trackOrderAction("accepted");
     // Brief delay to allow the state handoff to settle before navigation
     await new Promise(resolve => setTimeout(resolve, 250));
-    router.replace("/active-navigation");
+    router.replace("/(orders)/active-navigation");
   };
 
   const handleReject = async () => {
@@ -260,37 +250,37 @@ export default function DeliveryRequestScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
-
-      {/* 🔴 PREMIUM ABSOLUTE HEADER */}
-      <View style={styles.headerHero}>
-        <LinearGradient
-          colors={["#1800ad", "#2563EB"]}
-          style={styles.headerGradient}
-        />
-
-        {/* DESIGN BLOBS */}
-        <View style={styles.blob1} />
-        <View style={styles.blob2} />
-
-        <SafeAreaView edges={["top"]} style={styles.headerContent}>
-          <View style={styles.heroMain}>
-            <View style={styles.alertIndicator}>
-              <View style={styles.pulseDot} />
-              <Text style={styles.alertTag}>{t('ops.new_mission')}</Text>
-            </View>
-            <Text style={styles.heroTitle}>{t('ops.incoming_delivery')}</Text>
-            <View style={styles.timerChip}>
-              <Ionicons name="time" size={16} color="#FFF" />
-              <Text style={styles.timerText}>{t('ops.deciding_in', { seconds: timeLeft })}</Text>
-            </View>
-          </View>
-        </SafeAreaView>
-      </View>
       <ScrollView 
         style={styles.scrollContainer} 
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
+        {/* 🔴 PREMIUM SCROLLABLE HEADER */}
+        <View style={styles.headerHero}>
+          <LinearGradient
+            colors={["#1800ad", "#2563EB"]}
+            style={styles.headerGradient}
+          />
+
+          {/* DESIGN BLOBS */}
+          <View style={styles.blob1} />
+          <View style={styles.blob2} />
+
+          <SafeAreaView edges={["top"]} style={styles.headerContent}>
+            <View style={styles.heroMain}>
+              <View style={styles.alertIndicator}>
+                <View style={styles.pulseDot} />
+                <Text style={styles.alertTag}>{t('ops.new_mission')}</Text>
+              </View>
+              <Text style={styles.heroTitle}>{t('ops.incoming_delivery')}</Text>
+              <View style={styles.timerChip}>
+                <Ionicons name="time" size={16} color="#FFF" />
+                <Text style={styles.timerText}>{t('ops.deciding_in', { seconds: hookSecondsLeft })}</Text>
+              </View>
+            </View>
+          </SafeAreaView>
+        </View>
+
         <View style={styles.mainContent}>
           {/* 🗺️ ROUTE PREVIEW MAP */}
           <View style={[styles.mapContainer, { borderColor: borderColor }]}>
@@ -387,9 +377,6 @@ export default function DeliveryRequestScreen() {
               <View style={styles.stepText}>
                 <Text style={[styles.stepLabel, { color: subtextColor }]}>{t('ops.deliver_to')}</Text>
                 <Text style={[styles.stepTitle, { color: textColor }]}>{orderData.deliveryAddress}</Text>
-                <Text style={[styles.stepSub, { color: subtextColor }]}>
-                  {t('ops_mock.delivery_addr')}
-                </Text>
               </View>
             </View>
           </View>
@@ -458,7 +445,7 @@ export default function DeliveryRequestScreen() {
           </View>
         </View>
       </ScrollView>
-          </View>
+    </View>
   );
 }
 
@@ -468,7 +455,6 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     flex: 1,
-    marginTop: vs(320),
   },
   scrollContent: {
     paddingBottom: vs(40),
@@ -478,11 +464,6 @@ const styles = StyleSheet.create({
     backgroundColor: PRIMARY_BLUE,
     borderBottomLeftRadius: ms(50),
     borderBottomRightRadius: ms(50),
-    overflow: "hidden",
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
     zIndex: 0,
   },
   headerGradient: {

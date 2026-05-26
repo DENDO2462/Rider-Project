@@ -76,12 +76,21 @@ All non-negotiables satisfied:
 
 ---
 
-## Round 2 — User-reported fixes
+## Round 3 — Driver-service feature integration (13 new backend features)
 
-| Issue | File(s) | Fix |
-|---|---|---|
-| #1 Rider Guide should be admin-editable | `src/services/api/features/support.ts`, `src/features/auth/screens/AppGuideScreen.tsx` | Added `supportService.getAppGuide()` that hits `GET /api/v1/support/app-guide`. AppGuideScreen now loads admin-published cards on mount; if the backend returns nothing (or 404 — the route hasn't shipped yet) the screen falls back to localized defaults so it's never blank. When the admin endpoint goes live, the published cards override the fallbacks automatically — no code change needed. |
-| #2 Rating / Trips / Tenure hardcoded | `src/features/profile/screens/ProfileDetailsScreen.tsx`, `src/features/profile/screens/ProfileScreen.tsx` | Replaced `"4.9"` / `"1,240"` / `"2y 4m"` with values derived from `riderService.getProfile()` — `profile.rating.toFixed(1)`, `profile.totalDeliveries`, and a tenure helper that computes years + months from `profile.joiningDate`. ID-tail in the badge now uses the live `profile.id` / `profile.phone` instead of the `'7789'` placeholder. |
-| #3 Fuel Allowance + Account Statements crash | `src/services/api/features/wallet.ts` | All wallet endpoints (`getBalance`, `getHistory`, `getCashInHand`, `getBankAccounts`, `getAllowance`, `getStatements`) now wrap their `apiClient` call in a try/catch and return a safe default shape (zero balances / empty arrays). A 404 / 500 / network error from the backend now produces an empty-state UI instead of an unhandled promise rejection that crashed the screen. |
-| #4 Active Bonus shows static `1.2x` | `src/features/earnings/components/StatsGrid.tsx`, `src/features/earnings/hooks/useEarnings.ts`, `src/features/earnings/hooks/useEarningsData.ts`, `src/features/earnings/screens/EarningsScreen.tsx` | StatsGrid now takes a `bonusMultiplier` prop. `useEarnings` derives it from the period's transactions (`1 + bonus / base_earnings`) and passes it through. When the rider has no bonus-tagged transactions yet, the cell renders `—` rather than a fake `1.2x`. |
-| #5 Stale `maddy` / `7000000001` fixtures | `src/services/api/client.ts`, `src/features/auth/state/authStore.ts` | Removed the entire mock-interceptor block from `client.ts` so no fixture name / phone can ever be served from the client side. Added a one-time `purgeFixtureArtifacts()` migration that runs in `useAuthStore.initialize()` — it scans the relevant `@-prefixed` AsyncStorage keys for the known fixture values (`7000000001`, `John Doe`, `maddy`, `Maddy`, etc.) and removes any matching entries on the next cold-start. `logout()` also wipes those keys so a re-login starts clean. |
+This round wires the rider frontend to the latest driver-service additions
+(Cashfree payouts, mission resilience, delivery OTP, admin/KYC realtime
+fan-out, vehicle-insurance fields, COD reconciliation). No existing UI was
+removed — every change is additive.
+
+| # | Feature | Files touched | Summary |
+|---|---|---|---|
+| 1 | Cashfree withdraw response | `src/services/api/features/wallet.ts`, `src/features/wallet/hooks/useWallet.ts` | `WithdrawalResponse` extended with `cashfreeTransferId`, `status: 'completed' \| 'pending'`, `queued?: boolean`. `useBankAccounts` exposes a typed `withdraw()` helper. |
+| 2 | Cash-in-hand pending COD list | `src/features/wallet/screens/CashInHandScreen.tsx` | Renders `pendingCodOrders[]` with order-id, timestamp and amount, plus a "Last reconciled" footer pulled from `cashInHandData.lastReconciled`. |
+| 3 | Hub-deposit reconcile | `src/features/wallet/hooks/useWallet.ts`, `src/features/wallet/screens/CashInHandScreen.tsx` | Reconcile method union widened to include `'admin_adjustment'`. New "Mark as Deposited at Hub" button POSTs `/wallet/cash-in-hand/reconcile` with `method='hub_deposit'`. |
+| 4 | Fuel allowance | (already wired) | Verified — `useAllowance` + `AllowanceScreen` consume `{eligibleAmount, usedAmount, nextResetDate, fuelAllowance:{perKm, monthlyEarned}}`. |
+| 5 | Monthly statements | (already wired) | Verified — `useStatements` + `AccountStatementsScreen` render `{month, period, amount, status, type, downloadUrl}`. |
+| 6 | longDistanceBonus split | (already wired) | `OrderHistoryItem` already carries `baseEarnings / longDistanceBonus / totalEarnings / failureReason`. |
+| 7 | Mission graceful-degrade warning | `src/services/api/features/orders.ts`, `src/features/orders/hooks/useActiveOrder.ts`, `src/features/orders/screens/ActiveNavigationScreen.tsx` | Added `getActiveDetailed()` that surfaces the backend's optional `warning:'mission_data_unavailable'`. The hook stores it in `warning`. The screen stays on the "Syncing" state (with an extra sub-line) instead of flipping to "No active mission" while the backend is recovering. |
+| 8 | Delivery OTP verification | `src/features/orders/hooks/useActiveOrder.ts`, `src/features/orders/screens/ActiveNavigationScreen.tsx` | Hook exposes `verifyDeliveryOtp(otp)`. Screen prompts a 4-digit OTP modal at the `arrived → delivered` transition; backend `/orders/:id/verify-otp` must succeed before `setStatus('delivered')` is called. |
+| 9 | Order reject reason + note | (already wired) | `orderService.reject(orderId, reason, note?)` already POSTs `{r

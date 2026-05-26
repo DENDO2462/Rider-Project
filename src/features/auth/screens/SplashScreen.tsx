@@ -16,6 +16,10 @@ import { ms, vs } from '@/shared/utils/responsive';
 // Keep native splash visible while we load
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
+// Session-level persistence: this variable survives background/foreground
+// but is reset when the app is killed and restarted.
+let splashWasShown = false;
+
 export default function Splash() {
   const { t } = useTranslation();
   const router = useRouter();
@@ -28,9 +32,17 @@ export default function Splash() {
   useEffect(() => {
     const prepare = async () => {
       try {
+        // Skip animation if already shown in this session (e.g. background -> foreground)
+        if (splashWasShown) {
+          await initialize();
+          setIsReady(true);
+          await SplashScreen.hideAsync();
+          return;
+        }
+
         // Start animations
         progressWidth.value = withTiming(100, { 
-          duration: 3500, 
+          duration: 10000, 
           easing: Easing.bezier(0.25, 0.1, 0.25, 1)
         });
 
@@ -43,12 +55,6 @@ export default function Splash() {
         // Actual session check
         await initialize();
 
-        // If already authenticated, skip the long animation delay
-        if (useAuthStore.getState().isAuthenticated) {
-          setIsReady(true);
-          await SplashScreen.hideAsync();
-          return;
-        }
         
         // Hide native splash early so we see the JS animation
         setTimeout(async () => {
@@ -57,8 +63,9 @@ export default function Splash() {
 
         // Wait for JS animation to finish before navigating
         setTimeout(async () => {
+          splashWasShown = true; // Mark as shown
           setIsReady(true);
-        }, 3800);
+        }, 10500);
       } catch (e) {
         console.error('Splash error:', e);
         await SplashScreen.hideAsync();
@@ -130,12 +137,12 @@ export default function Splash() {
       <View style={styles.brandContainer}>
         <View style={styles.logoWrapper}>
           <Image
-            source={require('@/assets/images/logo.png')}
+            source={require('@/assets/images/logo1.png')}
             style={styles.logo}
             resizeMode="contain"
           />
         </View>
-        <Text style={styles.appName}>Cravix</Text>
+        <Text style={styles.appName}>Dendo</Text>
         <Text style={styles.tagline}>{t('splash.tagline')}</Text>
       </View>
       
@@ -222,6 +229,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
+    marginTop: -vs(60),
   },
   logoWrapper: {
     backgroundColor: '#ffffff',

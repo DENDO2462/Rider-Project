@@ -1,6 +1,5 @@
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
-import { BlurView } from "expo-blur";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import React, { useEffect, useState, useRef, useCallback } from "react";
 import {
@@ -24,9 +23,9 @@ import { StatusBar } from "expo-status-bar";
 import { useThemeColor } from "@/shared/hooks/use-theme-color";
 import { useSettings } from "@/core/providers/SettingsContext";
 import { useTranslation } from "react-i18next";
-import { useUser } from "@/core/providers/UserContext";
 import { useWalletBalance, useCashInHand } from "@/features/wallet/hooks/useWallet";
-import { COLORS, SHADOWS, RADIUS, SPACING } from "@/shared/theme";
+import { useAuthStore } from "@/features/auth/state/authStore";
+import { SHADOWS } from "@/shared/theme";
 import QRModal from "../components/QRModal";
 import { useTourStore } from "@/shared/store/tourStore";
 import { useSpotlightTour } from "@/shared/hooks/useSpotlightTour";
@@ -46,13 +45,16 @@ export default function CashInHandScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const { t } = useTranslation();
-  const { riderName } = useUser();
+  const { user } = useAuthStore();
+  const riderId = user?.id || 'RIDER';
   // Server-driven cash-in-hand + balance.  The legacy `useUser().walletBalance`
   // used a single hardcoded ₹4,250.34 default; we now consume the spec's
   // four-field shape via `useWalletBalance` and the COD list via `useCashInHand`.
   const { balance: walletBalanceDto, refresh: refreshBalance } = useWalletBalance();
-  const { data: cashInHandData, initiatePayment } = useCashInHand();
+  const { data: cashInHandData, reconcile: reconcileCash, refresh: refreshCash } = useCashInHand();
   const walletBalance = walletBalanceDto?.cashInHand ?? cashInHandData?.cashInHand ?? 0;
+  const pendingCodOrders = cashInHandData?.pendingCodOrders ?? [];
+  const [reconciling, setReconciling] = useState(false);
   const [isInitiating, setIsInitiating] = useState(false);
   const [amount, setAmount] = useState("");
   const [qrModal, setQrModal] = useState<{ visible: boolean; mode: 'scan' | 'receive' }>({ visible: false, mode: 'scan' });
@@ -220,23 +222,30 @@ export default function CashInHandScreen() {
     try {
       setIsInitiating(true);
       const { paymentService } = await import("@/services/api/features/payment");
-      const result = await paymentService.startCashfreePayment(numAmt, 'upi');
+
+      // Pass app.id so Cashfree SDK opens the correct UPI app directly
+      // e.g. app.id = 'gpay' → opens Google Pay
+      //      app.id = 'phonepe' → opens PhonePe
+      const result = await paymentService.startCashfreePayment(numAmt, 'upi', app.id);
 
       if (result.status === 'SUCCESS') {
         await refreshBalance();
         handlePaymentSuccess(numAmt);
       } else if (result.status === 'FAILED') {
-        RNAlert.alert('Settlement Failed', 'Cashfree reported the payment as failed. Please try again.');
+        RNAlert.alert('Settlement Failed', 'Payment was not successful. Please try again.');
       } else if (result.cancelled) {
-        // User dismissed the Cashfree page — silent.
+        // User pressed back in the UPI app — silent, no alert needed.
       } else {
         RNAlert.alert(
           'Settlement Pending',
-          'Cashfree is still processing this payment. Your wallet will update automatically once it is confirmed.',
+          'Cashfree is still processing this payment. Your wallet will update automatically once confirmed.',
         );
       }
     } catch (e) {
-      RNAlert.alert('Error', 'Unable to initiate payment. Please try again later.');
+      const msg = (e as any)?.message || 'Unknown error';
+      const raw = (e as any)?.responseData;
+      console.error('[payment] error:', msg, '| raw server body:', JSON.stringify(raw));
+      RNAlert.alert('Payment Error', msg + (raw ? `\n\nServer: ${JSON.stringify(raw)}` : ''));
     } finally {
       setIsInitiating(false);
     }
@@ -244,7 +253,43 @@ export default function CashInHandScreen() {
 
   const handlePaymentSuccess = (amt: number) => {
     void refreshBalance();
-    RNAlert.alert('Wallet Updated', `₹${amt} has been successfully transacted to your wallet.`);
+    void refreshCash();
+    if (amt > 0) {
+      RNAlert.alert('Wallet Updated', `₹${amt} has been successfully transacted to your wallet.`);
+    }
+  };
+
+  const handleQrSuccess = (amt: number) => {
+    handlePaymentSuccess(amt);
+  };
+
+  /**
+   * Hub-deposit reconciliation — when the rider drops cash physically at a
+   * hub (or admin manually credits), we POST /wallet/cash-in-hand/reconcile
+   * to clear the COD ledger.
+   */
+  const handleMarkDeposited = async () => {
+    const numAmt = parseFloat(amount) || walletBalance;
+    if (!numAmt || numAmt <= 0) {
+      RNAlert.alert('Invalid Amount', 'Please enter the amount you deposited.');
+      return;
+    }
+    if (numAmt > walletBalance) {
+      RNAlert.alert('Amount Too High', 'The deposit cannot exceed your current cash-in-hand balance.');
+      return;
+    }
+    try {
+      setReconciling(true);
+      await reconcileCash({ amount: numAmt, method: 'hub_deposit' });
+      await refreshBalance();
+      RNAlert.alert('Reconciled', `₹${numAmt} has been recorded as deposited at the hub.`);
+      setAmount('');
+    } catch (e) {
+      const msg = (e as { message?: string } | undefined)?.message ?? 'Reconciliation failed';
+      RNAlert.alert('Error', msg);
+    } finally {
+      setReconciling(false);
+    }
   };
 
   return (
@@ -255,70 +300,70 @@ export default function CashInHandScreen() {
         style={{ flex: 1 }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-          <ScrollView 
-            ref={scrollRef}
-            contentContainerStyle={styles.scrollContent} 
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={(e) => {
-              const y = e.nativeEvent.contentOffset.y;
-              scrollY.current = y;
-            }}
-            onScrollBeginDrag={onScrollBeginDrag}
-            onMomentumScrollEnd={onMomentumScrollEnd}
-          >
-            {/* 🔴 HEADER (Now inside ScrollView) */}
-            <View style={styles.headerHero}>
-              <LinearGradient colors={["#1800ad", "#2563EB"]} style={styles.headerGradient} />
-              <SafeAreaView edges={["top"]} style={styles.headerContent}>
-                <View style={styles.navRow}>
-                  <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
-                    <Ionicons name="arrow-back" size={24} color="#FFF" />
-                  </TouchableOpacity>
-                  <Text style={styles.headerTitleText}>{t('withdraw.title')}</Text>
-                  <View style={{ width: 44 }} />
-                </View>
+        <ScrollView 
+          ref={scrollRef}
+          contentContainerStyle={styles.scrollContent} 
+          showsVerticalScrollIndicator={false}
+          scrollEventThrottle={16}
+          onScroll={(e) => {
+            const y = e.nativeEvent.contentOffset.y;
+            scrollY.current = y;
+          }}
+          onScrollBeginDrag={onScrollBeginDrag}
+          onMomentumScrollEnd={onMomentumScrollEnd}
+        >
+          {/* 🔴 HEADER */}
+          <View style={styles.headerHero}>
+            <LinearGradient colors={["#1800ad", "#2563EB"]} style={styles.headerGradient} />
+            <SafeAreaView edges={["top"]} style={styles.headerContent}>
+              <View style={styles.navRow}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+                  <Ionicons name="arrow-back" size={24} color="#FFF" />
+                </TouchableOpacity>
+                <Text style={styles.headerTitleText}>{t('withdraw.title')}</Text>
+                <View style={{ width: 44 }} />
+              </View>
 
-                <View 
-                  ref={balanceRef}
-                  onLayout={onLayoutTarget('balance')}
-                  style={styles.heroMain}
-                >
-                  <Text style={styles.heroTag}>{t('withdraw.tag', 'COD SETTLEMENTS & PAYOUTS')}</Text>
-                  <Text style={styles.balanceValue}>₹{walletBalance.toLocaleString()}</Text>
-                  <Text style={styles.balanceLabel}>{t('withdraw.total_available')}</Text>
-                </View>
+              <View 
+                ref={balanceRef}
+                onLayout={onLayoutTarget('balance')}
+                style={styles.heroMain}
+              >
+                <Text style={styles.heroTag}>{t('withdraw.tag', 'COD SETTLEMENTS & PAYOUTS')}</Text>
+                <Text style={styles.balanceValue}>₹{walletBalance.toLocaleString()}</Text>
+                <Text style={styles.balanceLabel}>{t('withdraw.total_available')}</Text>
+              </View>
 
-                {/* ⚡ QUICK ACTIONS (QR FEATURES) */}
-                <View 
-                  ref={settleRef}
-                  onLayout={onLayoutTarget('settle')}
-                  style={styles.actionRow}
+              <View 
+                ref={settleRef}
+                onLayout={onLayoutTarget('settle')}
+                style={styles.actionRow}
+              >
+                <TouchableOpacity 
+                  style={styles.actionBtn} 
+                  onPress={() => setQrModal({ visible: true, mode: 'receive' })}
                 >
-                  <TouchableOpacity 
-                    style={styles.actionBtn} 
-                    onPress={() => setQrModal({ visible: true, mode: 'receive' })}
-                  >
-                     <View style={styles.actionIconBox}>
-                        <MaterialCommunityIcons name="qrcode-edit" size={24} color="#FFF" />
-                     </View>
-                      <Text style={styles.actionText}>{t('withdraw.my_qr', 'MY QR')}</Text>
-                  </TouchableOpacity>
-                  
-                  <View style={styles.actionDivider} />
-                  
-                  <TouchableOpacity 
-                    style={styles.actionBtn} 
-                    onPress={() => setQrModal({ visible: true, mode: 'scan' })}
-                  >
-                     <View style={styles.actionIconBox}>
-                        <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFF" />
-                     </View>
-                      <Text style={styles.actionText}>{t('withdraw.scan_qr', 'SCAN QR')}</Text>
-                  </TouchableOpacity>
-                </View>
-              </SafeAreaView>
-            </View>
+                  <View style={styles.actionIconBox}>
+                    <MaterialCommunityIcons name="qrcode-edit" size={24} color="#FFF" />
+                  </View>
+                  <Text style={styles.actionText}>{t('withdraw.my_qr', 'MY QR')}</Text>
+                </TouchableOpacity>
+                
+                <View style={styles.actionDivider} />
+                
+                <TouchableOpacity 
+                  style={styles.actionBtn} 
+                  onPress={() => setQrModal({ visible: true, mode: 'scan' })}
+                >
+                  <View style={styles.actionIconBox}>
+                    <MaterialCommunityIcons name="qrcode-scan" size={24} color="#FFF" />
+                  </View>
+                  <Text style={styles.actionText}>{t('withdraw.scan_qr', 'SCAN QR')}</Text>
+                </TouchableOpacity>
+              </View>
+            </SafeAreaView>
+          </View>
+
           <View style={[styles.formCard, { backgroundColor: cardColor, borderColor: borderColor }]}>
             <View style={styles.section}>
               <Text style={[styles.sectionLabel, { color: subtextColor }]}>{t('withdraw.settlement_amount')}</Text>
@@ -385,56 +430,297 @@ export default function CashInHandScreen() {
                 {t('withdraw.verified_settlement')}
               </Text>
             </View>
+
+            <TouchableOpacity
+              style={[
+                styles.reconcileBtn,
+                { borderColor, opacity: reconciling || walletBalance <= 0 ? 0.5 : 1 },
+              ]}
+              disabled={reconciling || walletBalance <= 0}
+              onPress={handleMarkDeposited}
+            >
+              {reconciling ? (
+                <ActivityIndicator size="small" color={PRIMARY_BLUE} />
+              ) : (
+                <>
+                  <Ionicons name="cash-outline" size={18} color={PRIMARY_BLUE} />
+                  <Text style={[styles.reconcileBtnText, { color: PRIMARY_BLUE }]}>
+                    {t('cash_in_hand.mark_deposited', 'Mark as Deposited at Hub')}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            {pendingCodOrders.length > 0 && (
+              <View style={[styles.pendingCodSection, { borderColor }]}>
+                <Text style={[styles.pendingCodHeader, { color: subtextColor }]}>
+                  {t('cash_in_hand.pending_cod', 'Pending COD Orders')}
+                </Text>
+                {pendingCodOrders.map((p) => (
+                  <View
+                    key={p.orderId}
+                    style={[styles.pendingCodRow, { backgroundColor: cardAltColor, borderColor }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.pendingCodOrderId, { color: textColor }]}>
+                        #{p.orderId.slice(-6)}
+                      </Text>
+                      <Text style={[styles.pendingCodMeta, { color: subtextColor }]}>
+                        {new Date(p.collectedAt).toLocaleString()}
+                      </Text>
+                    </View>
+                    <Text style={[styles.pendingCodAmount, { color: textColor }]}>
+                      ₹{p.amount.toLocaleString()}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
 
       <QRModal 
-        visible={qrModal.visible}
-        initialMode={qrModal.mode}
+        visible={qrModal.visible} 
+        initialMode={qrModal.mode} 
         onClose={() => setQrModal({ ...qrModal, visible: false })}
-        onSuccess={handlePaymentSuccess}
-        riderId={riderName?.replace(/\s/g, '_') || 'rider_42'}
+        onSuccess={handleQrSuccess}
+        riderId={riderId}
       />
-
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  headerHero: { width: width, height: 380, backgroundColor: PRIMARY_BLUE, borderBottomLeftRadius: 50, borderBottomRightRadius: 50, overflow: 'hidden' },
-  headerGradient: { ...StyleSheet.absoluteFillObject },
-  headerContent: { paddingHorizontal: 25 },
-  navRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingVertical: 15 },
-  backBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.15)", justifyContent: "center", alignItems: "center" },
-  headerTitleText: { fontSize: 18, fontWeight: "900", color: "#FFF" },
-  heroMain: { marginTop: 10, alignItems: "center", gap: 4 },
-  heroTag: { fontSize: 10, fontWeight: "900", color: "rgba(255,255,255,0.6)", letterSpacing: 2 },
-  balanceLabel: { fontSize: 11, fontWeight: "800", color: "rgba(255,255,255,0.8)", letterSpacing: 2, marginTop: 5 },
-  balanceValue: { fontSize: 48, fontWeight: "900", color: "#FFF" },
-  
-  actionRow: { flexDirection: 'row', backgroundColor: 'rgba(255,255,255,0.15)', borderRadius: 25, marginTop: 30, padding: 15, alignItems: 'center' },
-  actionBtn: { flex: 1, alignItems: 'center', flexDirection: 'row', justifyContent: 'center', gap: 10 },
-  actionIconBox: { width: 44, height: 44, borderRadius: 15, backgroundColor: 'rgba(255,255,255,0.2)', justifyContent: 'center', alignItems: 'center' },
-  actionText: { color: '#FFF', fontSize: 12, fontWeight: '900', letterSpacing: 1 },
-  actionDivider: { width: 1, height: 30, backgroundColor: 'rgba(255,255,255,0.2)' },
-
-  scrollContent: { paddingHorizontal: 0, paddingTop: 0, paddingBottom: 100 },
-  formCard: { borderRadius: 30, padding: 24, ...SHADOWS.medium, marginTop: -40, backgroundColor: '#FFF', marginHorizontal: 20 },
-  section: { marginBottom: 35 },
-  sectionLabel: { fontSize: 11, fontWeight: "900", letterSpacing: 1.5, marginBottom: 20, textAlign: "center" },
-  inputWrapper: { flexDirection: "row", alignItems: "center", justifyContent: "center", borderBottomWidth: 2, paddingBottom: 10, marginHorizontal: 20 },
-  currencyPrefix: { fontSize: 36, fontWeight: "900", marginRight: 10 },
-  amountInput: { fontSize: 36, fontWeight: "900", minWidth: 100, textAlign: 'center' },
-  quickAmtRow: { flexDirection: "row", justifyContent: "center", gap: 8, marginTop: 20 },
-  amtChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1 },
-  amtChipText: { fontSize: 12, fontWeight: "800" },
-  appsGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", gap: 20, paddingHorizontal: 10 },
-  appCircleItem: { width: (width - 150) / 2, alignItems: "center", gap: 12 },
-  appLogoWrapper: { width: 74, height: 74, borderRadius: 20, justifyContent: "center", alignItems: "center", borderWidth: 1, ...SHADOWS.soft, padding: 12 },
-  appLogo: { width: "100%", height: "100%" },
-  appName: { fontSize: 13, fontWeight: "800" },
-  securityBox: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 12, borderRadius: 15, marginTop: 10 },
-  securityText: { fontSize: 11, fontWeight: "700" },
+  container: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingBottom: 40,
+  },
+  headerHero: {
+    backgroundColor: PRIMARY_BLUE,
+    borderBottomLeftRadius: 50,
+    borderBottomRightRadius: 50,
+    overflow: "hidden",
+    paddingBottom: 40,
+  },
+  headerGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  headerContent: {
+    paddingHorizontal: 25,
+  },
+  navRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 15,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.15)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  headerTitleText: {
+    fontSize: 18,
+    fontWeight: "900",
+    color: "#FFF",
+  },
+  heroMain: {
+    marginTop: 25,
+    alignItems: "center",
+  },
+  heroTag: {
+    fontSize: 11,
+    fontWeight: "900",
+    color: "rgba(255,255,255,0.6)",
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  balanceValue: {
+    fontSize: 48,
+    fontWeight: "900",
+    color: "#FFF",
+    letterSpacing: -1,
+  },
+  balanceLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "rgba(255,255,255,0.8)",
+    marginTop: 4,
+  },
+  actionRow: {
+    flexDirection: "row",
+    backgroundColor: "rgba(0,0,0,0.2)",
+    borderRadius: 25,
+    marginTop: 30,
+    padding: 5,
+  },
+  actionBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 12,
+    gap: 8,
+  },
+  actionIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  actionText: {
+    fontSize: 12,
+    fontWeight: "900",
+    color: "#FFF",
+    letterSpacing: 1,
+  },
+  actionDivider: {
+    width: 1,
+    backgroundColor: "rgba(255,255,255,0.1)",
+    marginVertical: 10,
+  },
+  formCard: {
+    marginTop: -30,
+    marginHorizontal: 25,
+    borderRadius: 35,
+    padding: 25,
+    ...SHADOWS.medium,
+    borderWidth: 1,
+  },
+  section: {
+    marginBottom: 30,
+  },
+  sectionLabel: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    marginBottom: 15,
+  },
+  inputWrapper: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderBottomWidth: 2,
+    paddingBottom: 10,
+  },
+  currencyPrefix: {
+    fontSize: 32,
+    fontWeight: "800",
+    marginRight: 8,
+  },
+  amountInput: {
+    fontSize: 40,
+    fontWeight: "900",
+    flex: 1,
+  },
+  quickAmtRow: {
+    flexDirection: "row",
+    marginTop: 15,
+    gap: 10,
+  },
+  amtChip: {
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  amtChipText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  appsGrid: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 15,
+  },
+  appCircleItem: {
+    alignItems: "center",
+    width: (width - 150) / 4,
+  },
+  appLogoWrapper: {
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+    ...SHADOWS.soft,
+  },
+  appLogo: {
+    width: 32,
+    height: 32,
+  },
+  appName: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  securityBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderRadius: 20,
+    gap: 12,
+    marginBottom: 20,
+  },
+  securityText: {
+    fontSize: 12,
+    fontWeight: "600",
+    flex: 1,
+  },
+  reconcileBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 16,
+    borderRadius: 20,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+    gap: 10,
+    marginBottom: 25,
+  },
+  reconcileBtnText: {
+    fontSize: 14,
+    fontWeight: "800",
+  },
+  pendingCodSection: {
+    borderTopWidth: 1,
+    paddingTop: 20,
+  },
+  pendingCodHeader: {
+    fontSize: 11,
+    fontWeight: "900",
+    letterSpacing: 1,
+    marginBottom: 15,
+  },
+  pendingCodRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 15,
+    borderRadius: 20,
+    marginBottom: 10,
+    borderWidth: 1,
+  },
+  pendingCodOrderId: {
+    fontSize: 14,
+    fontWeight: "800",
+    marginBottom: 4,
+  },
+  pendingCodMeta: {
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  pendingCodAmount: {
+    fontSize: 16,
+    fontWeight: "900",
+  },
 });

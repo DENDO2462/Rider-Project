@@ -95,7 +95,7 @@ export default function TermsOfService() {
                 <Text style={[styles.summaryText, { color: textColor }]}>Last updated on April 27, 2026</Text>
              </BlurView>
              <Text style={[styles.heroIntro, { color: subtextColor }]}>
-                Please review our terms of service to understand your rights and responsibilities as a Cravix operational partner.
+                Please review our terms of service to understand your rights and responsibilities as a Dendo operational partner.
              </Text>
           </Animated.View>
 
@@ -133,7 +133,7 @@ export default function TermsOfService() {
              </Animated.View>
              
              <Text style={[styles.footerLegal, { color: subtextColor }]}>
-                Cravix Logistics Operations • Version 2.4.1 (Enterprise)
+                Dendo Logistics Operations • Version 2.4.1 (Enterprise)
              </Text>
           </View>
         </View>

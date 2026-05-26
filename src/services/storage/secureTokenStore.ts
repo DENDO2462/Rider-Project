@@ -12,10 +12,10 @@
  */
 import * as SecureStore from 'expo-secure-store';
 
-const ACCESS_KEY = 'cravix.accessToken';
-const REFRESH_KEY = 'cravix.refreshToken';
-const ACCESS_EXP_KEY = 'cravix.accessTokenExpiresAt';
-const REFRESH_EXP_KEY = 'cravix.refreshTokenExpiresAt';
+const ACCESS_KEY = 'dendo.accessToken';
+const REFRESH_KEY = 'dendo.refreshToken';
+const ACCESS_EXP_KEY = 'dendo.accessTokenExpiresAt';
+const REFRESH_EXP_KEY = 'dendo.refreshTokenExpiresAt';
 
 export interface TokenBundle {
   accessToken: string;

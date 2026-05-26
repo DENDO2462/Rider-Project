@@ -39,18 +39,22 @@ function classifyType(rawType: string): AppNotification['type'] {
   return 'system';
 }
 
-function formatRelativeTime(iso: string): string {
+function formatRelativeTime(iso: string, t: any): string {
   const ts = new Date(iso).getTime();
   if (!Number.isFinite(ts)) return '';
   const diff = Date.now() - ts;
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'Just Now';
-  if (mins < 60) return `${mins} mins ago`;
+  if (mins < 1) return t('alerts.relative_time.just_now', 'Just Now');
+  if (mins < 60) return t('alerts.relative_time.mins_ago', { count: mins, defaultValue: `${mins} mins ago` });
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  if (hours < 24) {
+    return hours === 1 
+      ? t('alerts.relative_time.hour_ago', '1 hour ago') 
+      : t('alerts.relative_time.hours_ago', { count: hours, defaultValue: `${hours} hours ago` });
+  }
   const days = Math.floor(hours / 24);
-  if (days === 1) return 'Yesterday';
-  return `${days} days ago`;
+  if (days === 1) return t('alerts.relative_time.yesterday', 'Yesterday');
+  return t('alerts.relative_time.days_ago', { count: days, defaultValue: `${days} days ago` });
 }
 
 export default function AlertsScreen() {
@@ -75,10 +79,10 @@ export default function AlertsScreen() {
       type: classifyType(n.type),
       title: n.title,
       message: n.body,
-      time: formatRelativeTime(n.createdAt),
+      time: formatRelativeTime(n.createdAt, t),
       isNew: !n.isRead,
     }));
-  }, [items, clearedLocal]);
+  }, [items, clearedLocal, t]);
 
   // Theme support
   const bgColor = useThemeColor({}, 'background');

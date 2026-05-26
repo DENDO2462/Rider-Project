@@ -159,14 +159,14 @@ const styles = StyleSheet.create({
   },
   mainContent: {
     paddingHorizontal: SPACING.l,
-    marginTop: vs(15),
-    gap: SPACING.m,
+    marginTop: -vs(35),
+    gap: SPACING.s,
   },
   versionTag: {
     textAlign: 'center',
     fontSize: 10,
     fontWeight: '700',
     color: COLORS.slate[400],
-    marginTop: SPACING.l,
+    marginTop: SPACING.m,
   },
 });

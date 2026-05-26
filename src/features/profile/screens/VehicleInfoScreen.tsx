@@ -184,6 +184,70 @@ export default function VehicleInformation() {
              onEdit={() => router.push('/kyc/document-verification')}
           />
 
+          {/* INSURANCE CARD — backend now returns insuranceNumber, insurancePolicy
+              and insuranceExpiry on GET /api/v1/rider/vehicle. We expose them in
+              a read-only summary card so the rider can confirm expiry / provider
+              before the policy lapses. Edits route to the existing KYC capture
+              flow which PATCHes /api/v1/rider/vehicle.  */}
+          {(vehicle?.insuranceNumber || vehicle?.insurancePolicy || vehicle?.insuranceExpiry) && (
+            <Animated.View
+              entering={FadeInDown.delay(300)}
+              layout={Layout}
+              style={[styles.eliteVehicleCard, { backgroundColor: cardColor, borderColor: borderColor }]}
+            >
+              <View style={styles.vCardHeader}>
+                <View style={styles.vCardTitleRow}>
+                  <View style={[styles.vCardIcon, { backgroundColor: isDark ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.03)' }]}>
+                    <MaterialCommunityIcons name="shield-check-outline" size={22} color={PRIMARY_BLUE} />
+                  </View>
+                  <View>
+                    <Text style={[styles.vCardSubtitle, { color: subtextColor }]}>POLICY COVERAGE</Text>
+                    <Text style={[styles.vCardTitle, { color: textColor }]}>
+                      {t('vehicle_info.insurance', 'Insurance')}
+                    </Text>
+                  </View>
+                </View>
+                <TouchableOpacity
+                  style={styles.vEditBtn}
+                  onPress={() => router.push('/kyc/document-verification')}
+                >
+                  <Ionicons name="pencil" size={16} color={PRIMARY_BLUE} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.vIdContainer}>
+                <View style={styles.vIdBox}>
+                  <Text style={[styles.vIdLabel, { color: subtextColor }]}>POLICY NUMBER</Text>
+                  <Text style={[styles.vIdValue, { color: textColor }]}>
+                    {vehicle?.insuranceNumber || 'Not Linked'}
+                  </Text>
+                </View>
+              </View>
+
+              {vehicle?.insurancePolicy && (
+                <View style={[styles.vIdContainer, { marginTop: 10 }]}>
+                  <View style={styles.vIdBox}>
+                    <Text style={[styles.vIdLabel, { color: subtextColor }]}>PROVIDER</Text>
+                    <Text style={[styles.vIdValue, { color: textColor }]}>
+                      {vehicle.insurancePolicy}
+                    </Text>
+                  </View>
+                </View>
+              )}
+
+              {vehicle?.insuranceExpiry && (
+                <View style={[styles.vIdContainer, { marginTop: 10 }]}>
+                  <View style={styles.vIdBox}>
+                    <Text style={[styles.vIdLabel, { color: subtextColor }]}>EXPIRES</Text>
+                    <Text style={[styles.vIdValue, { color: textColor }]}>
+                      {new Date(vehicle.insuranceExpiry).toLocaleDateString()}
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </Animated.View>
+          )}
+
           {loadError ? (
             <Text style={[styles.footerNote, { color: subtextColor, marginTop: 6 }]}>
               {loadError}
@@ -201,7 +265,7 @@ export default function VehicleInformation() {
           </View>
         </View>
       </ScrollView>
-          </View>
+    </View>
   );
 }
 
@@ -212,36 +276,36 @@ const styles = StyleSheet.create({
   headerGradient: { ...StyleSheet.absoluteFillObject },
   headerDecoration: { ...StyleSheet.absoluteFillObject },
   glowOrb: { position: 'absolute', top: -50, right: -50, width: 250, height: 250, borderRadius: 125, backgroundColor: '#3B82F6', opacity: 0.1 },
-  headerContent: { paddingHorizontal: 25 },
-  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 15 },
-  backBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
+  headerContent: { paddingHorizontal: 20 },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   headerTitleBox: { alignItems: 'center' },
-  headerTag: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.5)', letterSpacing: 2 },
-  headerTitle: { fontSize: 22, fontWeight: '900', color: '#FFF' },
-  addBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center' },
+  headerTag: { color: 'rgba(255,255,255,0.6)', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  headerTitle: { color: '#FFF', fontSize: 18, fontWeight: '900' },
+  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.15)', alignItems: 'center', justifyContent: 'center' },
   scrollContent: { paddingBottom: 40 },
-  mainContent: { paddingHorizontal: 20, marginTop: 25 },
-  eliteVehicleCard: { borderRadius: 32, padding: 24, marginBottom: 25, borderWidth: 1, elevation: 8, shadowColor: '#000', shadowOffset: { width: 0, height: 12 }, shadowOpacity: 0.08, shadowRadius: 24 },
-  vCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 25 },
-  vCardTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 15 },
-  vCardIcon: { width: 48, height: 48, borderRadius: 16, justifyContent: 'center', alignItems: 'center' },
-  vCardSubtitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1 },
-  vCardTitle: { fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
-  vEditBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(24, 0, 173, 0.05)', justifyContent: 'center', alignItems: 'center' },
-  vIdContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, backgroundColor: 'rgba(0,0,0,0.02)', padding: 16, borderRadius: 20 },
-  vIdBox: { gap: 4 },
-  vIdLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 1 },
-  vIdValue: { fontSize: 18, fontWeight: '900', letterSpacing: 1 },
-  vStatusTag: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#10B981', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
-  vStatusText: { fontSize: 10, fontWeight: '900', color: '#FFF' },
-  vPreviewArea: { height: 220, borderRadius: 28, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.02)', position: 'relative' },
+  mainContent: { paddingHorizontal: 20, marginTop: -20 },
+  eliteVehicleCard: { borderRadius: 24, padding: 20, marginBottom: 16, borderWidth: 1, elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.1, shadowRadius: 8 },
+  vCardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
+  vCardTitleRow: { flexDirection: 'row', alignItems: 'center' },
+  vCardIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  vCardSubtitle: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  vCardTitle: { fontSize: 16, fontWeight: '700' },
+  vEditBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: 'rgba(24,0,173,0.05)', alignItems: 'center', justifyContent: 'center' },
+  vIdContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  vIdBox: { flex: 1 },
+  vIdLabel: { fontSize: 9, fontWeight: '800', marginBottom: 2 },
+  vIdValue: { fontSize: 14, fontWeight: '700', letterSpacing: 0.5 },
+  vStatusTag: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#10B981', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 20 },
+  vStatusText: { color: '#FFF', fontSize: 10, fontWeight: '900', marginLeft: 4 },
+  vPreviewArea: { height: 220, borderRadius: 20, overflow: 'hidden', backgroundColor: 'rgba(0,0,0,0.03)' },
   vImage: { width: '100%', height: '100%' },
   vScanOverlay: { ...StyleSheet.absoluteFillObject },
-  vScanLine: { position: 'absolute', left: 0, right: 0, height: 3, backgroundColor: '#10B981', shadowColor: '#10B981', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 1, shadowRadius: 10 },
-  vEmptyState: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 10 },
-  vEmptyText: { fontSize: 12, fontWeight: '800' },
-  fleetFooter: { marginTop: 10, alignItems: 'center', gap: 12 },
-  footerBadge: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: 'rgba(16, 185, 129, 0.05)', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
-  footerBadgeText: { fontSize: 12, fontWeight: '900', color: '#10B981', letterSpacing: 1 },
-  footerNote: { fontSize: 11, fontWeight: '700', textAlign: 'center', opacity: 0.5, lineHeight: 16 },
+  vScanLine: { position: 'absolute', left: 0, right: 0, height: 2, backgroundColor: '#3B82F6', shadowColor: '#3B82F6', shadowOffset: { width: 0, height: 0 }, shadowOpacity: 1, shadowRadius: 10, elevation: 5 },
+  vEmptyState: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  vEmptyText: { marginTop: 12, fontSize: 13, fontWeight: '600' },
+  fleetFooter: { alignItems: 'center', marginTop: 20, marginBottom: 10 },
+  footerBadge: { flexDirection: 'row', alignItems: 'center', backgroundColor: 'rgba(16,185,129,0.08)', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 12, marginBottom: 8 },
+  footerBadgeText: { color: '#10B981', fontSize: 11, fontWeight: '800', marginLeft: 6 },
+  footerNote: { fontSize: 12, textAlign: 'center', opacity: 0.7, paddingHorizontal: 40 },
 });

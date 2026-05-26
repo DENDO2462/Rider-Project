@@ -103,16 +103,6 @@ export default function WarningScreen() {
             </View>
           </View>
 
-          {/* SECTION 3: EXPERT ADVICE */}
-          <View style={[styles.expertBox, { backgroundColor: isDark ? '#1e1b4b' : '#EEF2FF' }]}>
-             <View style={styles.expertTop}>
-                <MaterialCommunityIcons name="lightbulb-on" size={20} color={PRIMARY_BLUE} />
-                <Text style={[styles.expertTitle, { color: PRIMARY_BLUE }]}>{t('warning.expert_tip_title', 'EXPERT ADVICE')}</Text>
-             </View>
-             <Text style={[styles.expertDesc, { color: PRIMARY_BLUE }]}>
-                {t('warning.expert_tip_desc')}
-             </Text>
-          </View>
 
           {/* SECTION 4: RESOLUTION ACTIONS */}
           <View style={styles.actionArea}>
@@ -202,7 +192,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.05,
     shadowRadius: 20,
-    marginBottom: 24, 
+    marginBottom: 16, 
     borderWidth: 1,
     backgroundColor: '#FFF'
   },
@@ -219,7 +209,7 @@ const styles = StyleSheet.create({
   },
   alertBannerText: { fontSize: 12, fontWeight: '700', flex: 1 },
   
-  impactSection: { marginBottom: 24 },
+  impactSection: { marginBottom: 16 },
   groupTitle: { fontSize: 10, fontWeight: '900', letterSpacing: 1.5, marginBottom: 14, marginLeft: 4 },
   statsRow: { flexDirection: 'row', gap: 16 },
   statItem: { 

@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFF",
     borderRadius: RADIUS.lg,
     overflow: "hidden",
-    marginBottom: SPACING.l,
+    marginBottom: SPACING.m,
     borderWidth: 1,
     borderColor: COLORS.slate[50],
   },

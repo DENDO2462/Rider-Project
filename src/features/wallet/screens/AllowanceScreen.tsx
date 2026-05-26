@@ -52,14 +52,21 @@ export default function AllowanceScreen() {
   return (
     <View style={[styles.container, { backgroundColor: bgColor }]}>
       <Stack.Screen options={{ headerShown: false }} />
-      <SafeAreaView edges={['top']} style={[styles.safeHeader, { backgroundColor: cardColor }]}>
-        <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-            <Ionicons name="arrow-back" size={24} color={textColor} />
-          </TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: textColor }]}>{t('profile.fuel_allowance', 'Fuel Allowance')}</Text>
-        </View>
-      </SafeAreaView>
+      <View style={styles.header}>
+        <LinearGradient
+          colors={['#1800ad', '#2563EB']}
+          style={styles.headerGradient}
+        />
+        <SafeAreaView edges={['top']} style={styles.headerContent}>
+          <View style={styles.navRow}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => router.back()}>
+              <Ionicons name="arrow-back" size={24} color="#FFF" />
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>{t('profile.fuel_allowance', 'Fuel Allowance')}</Text>
+            <View style={{ width: 44 }} />
+          </View>
+        </SafeAreaView>
+      </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         
@@ -133,30 +140,39 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  safeHeader: {
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 10,
-  },
   header: {
+    height: 140,
+    backgroundColor: PRIMARY_BLUE,
+    borderBottomLeftRadius: 35,
+    borderBottomRightRadius: 35,
+    overflow: 'hidden',
+  },
+  headerGradient: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  headerContent: {
+    flex: 1,
+    paddingHorizontal: 20,
+    justifyContent: 'center',
+  },
+  navRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 15,
-    paddingVertical: 10,
-    gap: 15,
+    justifyContent: 'space-between',
+    marginTop: 10,
   },
   backBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.15)',
     justifyContent: 'center',
     alignItems: 'center',
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '800',
+    fontWeight: '900',
+    color: '#FFF',
   },
   scrollContent: {
     padding: 20,

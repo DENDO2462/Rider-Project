@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 
 // Theme & Utils
 import { COLORS, TYPOGRAPHY, SHADOWS, SPACING } from "@/shared/theme";
+import { vs } from '@/shared/utils/responsive';
 
 // Feedback
 import { useTourStore } from '@/shared/store/tourStore';
@@ -321,15 +322,15 @@ const styles = StyleSheet.create({
   },
   mainContent: {
     paddingHorizontal: SPACING.l,
+    marginTop: -vs(30),
   },
-  menuSection: { marginBottom: SPACING.l },
-  section: { marginBottom: SPACING.l },
+  menuSection: { marginBottom: SPACING.s },
+  section: { marginBottom: SPACING.s },
   sectionLabel: {
     ...TYPOGRAPHY.tag,
     color: COLORS.slate[500],
-    marginBottom: SPACING.m,
+    marginBottom: SPACING.s,
     marginLeft: SPACING.xs,
-    textTransform: 'uppercase',
     letterSpacing: 1,
   },
   versionTag: {
@@ -337,7 +338,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: COLORS.slate[400],
-    marginTop: SPACING.m,
+    marginTop: SPACING.s,
   },
   menuOverlay: {
     flex: 1,

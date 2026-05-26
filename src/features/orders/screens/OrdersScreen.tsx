@@ -200,7 +200,7 @@ export default function OrdersScreen() {
   // Pre-acceptance offers are handled by DeliveryRequestScreen via the
   // `order:request` socket event.
   const handleAccept = (_id: string) => {
-    router.replace("/active-navigation");
+    router.replace("/(orders)/active-navigation");
   };
 
   const bgColor = useThemeColor({}, "background");
@@ -263,16 +263,7 @@ export default function OrdersScreen() {
                   {t("orders.mission_center")}
                 </Text>
               </View>
-              <TouchableOpacity
-                style={styles.iconBtn}
-                onPress={() => router.push("/delivery-request")}
-              >
-                <MaterialCommunityIcons
-                  name="broadcast"
-                  size={24}
-                  color={isOnline ? "#4ADE80" : "rgba(255,255,255,0.4)"}
-                />
-              </TouchableOpacity>
+              <View style={styles.iconBtn} />
             </View>
 
             <View
@@ -533,7 +524,7 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   headerHero: {
-    height: vs(240),
+    height: vs(220),
     backgroundColor: COLORS.primary,
     borderBottomLeftRadius: ms(45),
     borderBottomRightRadius: ms(45),
@@ -586,13 +577,13 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   heroMain: {
-    marginTop: SPACING.l,
-    gap: SPACING.m,
+    marginTop: SPACING.m,
+    gap: SPACING.s,
   },
   mainTitle: {
     ...TYPOGRAPHY.hero,
     color: "#FFF",
-    fontSize: ms(30),
+    fontSize: ms(28),
   },
   tabContainer: {
     flexDirection: "row",
@@ -618,7 +609,7 @@ const styles = StyleSheet.create({
   },
   mainContent: {
     paddingHorizontal: SPACING.l,
-    marginTop: SPACING.l,
+    marginTop: -vs(20),
   },
   emptyState: {
     alignItems: "center",

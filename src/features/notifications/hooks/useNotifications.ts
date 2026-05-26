@@ -56,6 +56,16 @@ export function useNotifications(args: { unreadOnly?: boolean; limit?: number } 
     }, [refresh]),
   );
 
+  // Admin → rider broadcasts (driverAdminController.sendMessage). These land
+  // in the rider's `driver:{id}` socket room and we surface them in the
+  // notifications inbox just like a regular push.
+  useSocketEvent(
+    'driver:admin_message',
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
   const markRead = useCallback(
     async (id: string) => {
       // Optimistic update — flip `isRead` locally, fall back if the server fails.
@@ -78,10 +88,19 @@ export function useNotifications(args: { unreadOnly?: boolean; limit?: number } 
     } catch (e) {
       if (__DEV__) console.warn('markAllRead failed:', (e as Error).message);
       setItems(snapshot);
+      void refresh();
     }
-  }, [items]);
+  }, [items, refresh]);
 
   const unreadCount = items.filter((n) => !n.isRead).length;
 
-  return { items, loading, error, refresh, markRead, markAllRead, unreadCount };
+  return {
+    items,
+    loading,
+    error,
+    refresh,
+    markRead,
+    markAllRead,
+    unreadCount,
+  };
 }

@@ -11,6 +11,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+declare const __DEV__: boolean;
+
 export type Relationship = 'spouse' | 'parent' | 'sibling' | 'friend' | 'other';
 
 export interface EmergencyContact {

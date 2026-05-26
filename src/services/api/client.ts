@@ -134,7 +134,17 @@ apiClient.interceptors.response.use(
         "Network error",
       code: body?.error?.code ?? (error as AxiosError).code ?? "NETWORK_ERROR",
       status,
+      // Include raw server response so catch blocks can inspect it
+      responseData: (error as AxiosError).response?.data,
+      responseHeaders: (error as AxiosError).response?.headers,
     };
+    // Log raw server response to help debug unexpected error shapes
+    if (__DEV__) {
+      console.warn(
+        `[apiClient] ${status} on ${(error as AxiosError).config?.url}`,
+        '\nraw body:', JSON.stringify((error as AxiosError).response?.data),
+      );
+    }
     return Promise.reject(normalized);
   },
 );

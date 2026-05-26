@@ -11,7 +11,7 @@ import {
   Image,
   Dimensions
 } from 'react-native';
-import { useRouter, useFocusEffect } from 'expo-router';
+import { useRouter, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -97,6 +97,7 @@ const SecureSlot = memo(({ label, field, image, state, onCapture, onPickGallery,
 
 const KYCDocumentVerification = () => {
   const router = useRouter();
+  const { step } = useLocalSearchParams<{ step?: 'aadhaar' | 'insurance' }>();
   const { t } = useTranslation();
   
   const [form, setForm] = useState<{
@@ -212,22 +213,24 @@ const KYCDocumentVerification = () => {
     
     const cleanAadhaar = (form.aadhaarNumber || '').replace(/\s/g, '');
     if (cleanAadhaar && cleanAadhaar.length !== 12) e.aadhaarNumber = "12 digits required";
-    
     if (form.licenseNumber && (form.licenseNumber || '').length < 10) e.licenseNumber = "Invalid format";
-    
-    if (form.vehicleType === 'petrol') {
-      const cleanVehicle = (form.vehicleNumber || '').replace(/\s/g, '');
-      if (cleanVehicle && cleanVehicle.length < 8) e.vehicleNumber = "8-10 characters required";
+    if (form.vehicleType === 'petrol' && form.vehicleNumber && (form.vehicleNumber || '').replace(/\s/g, '').length < 8) {
+      e.vehicleNumber = "8-10 characters required";
     }
 
-    const isComplete = !!(
-      cleanAadhaar.length === 12 &&
-      form.aadhaarFront && form.aadhaarBack &&
-      (form.licenseNumber || '').length >= 10 &&
-      form.licenseFront &&
-      (form.vehicleType === 'ev' || ((form.vehicleNumber || '').length >= 6 && form.bikePhoto)) &&
-      form.vehicleRC
-    );
+    const isAadhaarComplete = !!(cleanAadhaar.length === 12 && form.aadhaarFront && form.aadhaarBack);
+    const isLicenseComplete = !!((form.licenseNumber || '').length >= 10 && form.licenseFront);
+    const isVehicleComplete = !!(form.vehicleRC && (form.vehicleType === 'ev' || ((form.vehicleNumber || '').length >= 6 && form.bikePhoto)));
+    const isInsuranceComplete = !!((form.insuranceNumber || '').length >= 6 && form.insurancePolicy);
+
+    let isComplete = false;
+    if (step === 'aadhaar') {
+      isComplete = isAadhaarComplete;
+    } else if (step === 'insurance') {
+      isComplete = isInsuranceComplete;
+    } else {
+      isComplete = isAadhaarComplete && isLicenseComplete && isVehicleComplete;
+    }
 
     return { errors: e, isComplete };
   }, [form]);
@@ -340,123 +343,127 @@ const KYCDocumentVerification = () => {
           </View>
 
           <View style={styles.contentWrapper}>
-            {/* AADHAAR PROTOCOL */}
-            <View style={styles.mattePanel}>
-              <View style={styles.panelHeader}><MaterialCommunityIcons name="fingerprint" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.aadhaar', 'AADHAAR VERIFICATION').toUpperCase()}</Text></View>
-              <Input 
-                label={t('kyc.aadhaar_num', 'AADHAAR NUMBER').toUpperCase()} 
-                value={form.aadhaarNumber} 
-                onChangeText={v => {
-                  const cleaned = v.replace(/\D/g, '').slice(0, 12);
-                  const formatted = cleaned.replace(/(.{4})/g, '$1 ').trim();
-                  updateField('aadhaarNumber', formatted);
-                }} 
-                placeholder="0000 0000 0000" 
-                keyboardType="numeric" 
-                maxLength={14} 
-                error={validation.errors.aadhaarNumber}
-                success={(form.aadhaarNumber || '').replace(/\s/g, '').length === 12}
-              />
-              <View style={styles.slotRow}>
-                <SecureSlot label={t('kyc.capture_front', 'FRONT SIDE').toUpperCase()} field="aadhaarFront" image={form.aadhaarFront} state={slotStates.aadhaarFront} onCapture={capturePhoto} onPickGallery={pickFromGallery} />
-                <SecureSlot label={t('kyc.capture_back', 'BACK SIDE').toUpperCase()} field="aadhaarBack" image={form.aadhaarBack} state={slotStates.aadhaarBack} onCapture={capturePhoto} onPickGallery={pickFromGallery} />
+            {(!step || step === 'aadhaar') && (
+              <View style={styles.mattePanel}>
+                <View style={styles.panelHeader}><MaterialCommunityIcons name="fingerprint" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.aadhaar', 'AADHAAR VERIFICATION').toUpperCase()}</Text></View>
+                <Input 
+                  label={t('kyc.aadhaar_num', 'AADHAAR NUMBER').toUpperCase()} 
+                  value={form.aadhaarNumber} 
+                  onChangeText={v => {
+                    const cleaned = v.replace(/\D/g, '').slice(0, 12);
+                    const formatted = cleaned.replace(/(.{4})/g, '$1 ').trim();
+                    updateField('aadhaarNumber', formatted);
+                  }} 
+                  placeholder="0000 0000 0000" 
+                  keyboardType="numeric" 
+                  maxLength={14} 
+                  error={validation.errors.aadhaarNumber}
+                  success={(form.aadhaarNumber || '').replace(/\s/g, '').length === 12}
+                />
+                <View style={styles.slotRow}>
+                  <SecureSlot label={t('kyc.capture_front', 'FRONT SIDE').toUpperCase()} field="aadhaarFront" image={form.aadhaarFront} state={slotStates.aadhaarFront} onCapture={capturePhoto} onPickGallery={pickFromGallery} />
+                  <SecureSlot label={t('kyc.capture_back', 'BACK SIDE').toUpperCase()} field="aadhaarBack" image={form.aadhaarBack} state={slotStates.aadhaarBack} onCapture={capturePhoto} onPickGallery={pickFromGallery} />
+                </View>
               </View>
-            </View>
+            )}
 
-            {/* DRIVING LICENSE */}
-            <View style={styles.mattePanel}>
-              <View style={styles.panelHeader}><Ionicons name="card-outline" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.license', 'DRIVING LICENSE').toUpperCase()}</Text></View>
-              <Input 
-                label={t('kyc.license_num', 'LICENSE NUMBER').toUpperCase()} 
-                value={form.licenseNumber} 
-                onChangeText={v => {
-                  // Format: XX 00 XXXX 0000000 or similar
-                  const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                  let formatted = '';
-                  for (let i = 0; i < cleaned.length; i++) {
-                    if (i === 2 || i === 4 || i === 6) formatted += ' ';
-                    formatted += cleaned[i];
-                  }
-                  updateField('licenseNumber', formatted.trim().slice(0, 20));
-                }} 
-                placeholder="TN 07 2011 0012345" 
-                maxLength={20}
-                error={validation.errors.licenseNumber}
-                success={(form.licenseNumber || '').replace(/\s/g, '').length >= 10}
-              />
-              <SecureSlot label={t('kyc.capture_front', 'LICENSE FRONT').toUpperCase()} field="licenseFront" image={form.licenseFront} state={slotStates.licenseFront} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
-            </View>
-
-            {/* VEHICLE & RC */}
-            <View style={styles.mattePanel}>
-              <View style={styles.panelHeader}><Ionicons name="car-outline" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.vehicle_details', 'VEHICLE PROTOCOL').toUpperCase()}</Text></View>
-              
-              <Text style={styles.selectorLabel}>{t('kyc.vehicle_model', 'VEHICLE MODEL').toUpperCase()}</Text>
-              <View style={styles.typeSelector}>
-                <TouchableOpacity 
-                  style={[styles.typeBtn, form.vehicleType === 'petrol' && styles.typeBtnActive]} 
-                  onPress={() => updateField('vehicleType', 'petrol')}
-                >
-                  <MaterialCommunityIcons name="motorbike" size={20} color={form.vehicleType === 'petrol' ? '#FFF' : COLORS.slate[400]} />
-                  <Text style={[styles.typeBtnText, form.vehicleType === 'petrol' && styles.typeBtnTextActive]}>2 WHEELER</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.typeBtn, form.vehicleType === 'ev' && styles.typeBtnActive]} 
-                  onPress={() => updateField('vehicleType', 'ev')}
-                >
-                  <MaterialCommunityIcons name="lightning-bolt" size={20} color={form.vehicleType === 'ev' ? '#FFF' : COLORS.slate[400]} />
-                  <Text style={[styles.typeBtnText, form.vehicleType === 'ev' && styles.typeBtnTextActive]}>EV (ELECTRIC)</Text>
-                </TouchableOpacity>
+            {!step && (
+              <View style={styles.mattePanel}>
+                <View style={styles.panelHeader}><Ionicons name="card-outline" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.license', 'DRIVING LICENSE').toUpperCase()}</Text></View>
+                <Input 
+                  label={t('kyc.license_num', 'LICENSE NUMBER').toUpperCase()} 
+                  value={form.licenseNumber} 
+                  onChangeText={v => {
+                    // Format: XX 00 XXXX 0000000 or similar
+                    const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                    let formatted = '';
+                    for (let i = 0; i < cleaned.length; i++) {
+                      if (i === 2 || i === 4 || i === 6) formatted += ' ';
+                      formatted += cleaned[i];
+                    }
+                    updateField('licenseNumber', formatted.trim().slice(0, 20));
+                  }} 
+                  placeholder="TN 07 2011 0012345" 
+                  maxLength={20}
+                  error={validation.errors.licenseNumber}
+                  success={(form.licenseNumber || '').replace(/\s/g, '').length >= 10}
+                />
+                <SecureSlot label={t('kyc.capture_front', 'LICENSE FRONT').toUpperCase()} field="licenseFront" image={form.licenseFront} state={slotStates.licenseFront} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
               </View>
+            )}
 
-              {form.vehicleType === 'petrol' && (
-                <>
-                  <Input 
-                    label={t('kyc.rc_num', 'VEHICLE NUMBER').toUpperCase()} 
-                    value={form.vehicleNumber} 
-                    onChangeText={v => {
-                      // Format: XX 00 XX 0000
-                      const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
-                      let formatted = '';
-                      for (let i = 0; i < cleaned.length; i++) {
-                        if (i === 2 || i === 4 || i === 6) formatted += ' ';
-                        formatted += cleaned[i];
-                      }
-                      updateField('vehicleNumber', formatted.trim().slice(0, 15));
-                    }} 
-                    placeholder="TN 07 CM 1234" 
-                    maxLength={15}
-                    error={validation.errors.vehicleNumber}
-                    success={(form.vehicleNumber || '').replace(/\s/g, '').length >= 8}
-                  />
-                  <SecureSlot label={t('kyc.capture_front', 'BIKE PHOTO (FRONT)').toUpperCase()} field="bikePhoto" image={form.bikePhoto} state={slotStates.bikePhoto} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
-                </>
-              )}
+            {!step && (
+              <View style={styles.mattePanel}>
+                <View style={styles.panelHeader}><Ionicons name="car-outline" size={18} color={COLORS.primary} /><Text style={styles.panelTitle}>{t('kyc.vehicle_details', 'VEHICLE PROTOCOL').toUpperCase()}</Text></View>
+                
+                <Text style={styles.selectorLabel}>{t('kyc.vehicle_model', 'VEHICLE MODEL').toUpperCase()}</Text>
+                <View style={styles.typeSelector}>
+                  <TouchableOpacity 
+                    style={[styles.typeBtn, form.vehicleType === 'petrol' && styles.typeBtnActive]} 
+                    onPress={() => updateField('vehicleType', 'petrol')}
+                  >
+                    <MaterialCommunityIcons name="motorbike" size={20} color={form.vehicleType === 'petrol' ? '#FFF' : COLORS.slate[400]} />
+                    <Text style={[styles.typeBtnText, form.vehicleType === 'petrol' && styles.typeBtnTextActive]}>2 WHEELER</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity 
+                    style={[styles.typeBtn, form.vehicleType === 'ev' && styles.typeBtnActive]} 
+                    onPress={() => updateField('vehicleType', 'ev')}
+                  >
+                    <MaterialCommunityIcons name="lightning-bolt" size={20} color={form.vehicleType === 'ev' ? '#FFF' : COLORS.slate[400]} />
+                    <Text style={[styles.typeBtnText, form.vehicleType === 'ev' && styles.typeBtnTextActive]}>EV (ELECTRIC)</Text>
+                  </TouchableOpacity>
+                </View>
 
-              <View style={{ marginTop: SPACING.m }}>
-                <SecureSlot label={t('kyc.capture_rc', 'RC SMART CARD').toUpperCase()} field="vehicleRC" image={form.vehicleRC} state={slotStates.vehicleRC} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
+                {form.vehicleType === 'petrol' && (
+                  <>
+                    <Input 
+                      label={t('kyc.rc_num', 'VEHICLE NUMBER').toUpperCase()} 
+                      value={form.vehicleNumber} 
+                      onChangeText={v => {
+                        // Format: XX 00 XX 0000
+                        const cleaned = v.toUpperCase().replace(/[^A-Z0-9]/g, '');
+                        let formatted = '';
+                        for (let i = 0; i < cleaned.length; i++) {
+                          if (i === 2 || i === 4 || i === 6) formatted += ' ';
+                          formatted += cleaned[i];
+                        }
+                        updateField('vehicleNumber', formatted.trim().slice(0, 15));
+                      }} 
+                      placeholder="TN 07 CM 1234" 
+                      maxLength={15}
+                      error={validation.errors.vehicleNumber}
+                      success={(form.vehicleNumber || '').replace(/\s/g, '').length >= 8}
+                    />
+                    <SecureSlot label={t('kyc.capture_front', 'BIKE PHOTO (FRONT)').toUpperCase()} field="bikePhoto" image={form.bikePhoto} state={slotStates.bikePhoto} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
+                  </>
+                )}
+
+                <View style={{ marginTop: SPACING.m }}>
+                  <SecureSlot label={t('kyc.capture_rc', 'RC SMART CARD').toUpperCase()} field="vehicleRC" image={form.vehicleRC} state={slotStates.vehicleRC} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
+                </View>
               </View>
-            </View>
+            )}
 
-            {/* INSURANCE POLICY */}
-            <View style={styles.mattePanel}>
-              <View style={styles.panelHeader}>
-                <Ionicons name="shield-outline" size={18} color={COLORS.primary} />
-                <Text style={styles.panelTitle}>
-                  {t('kyc.insurance', 'INSURANCE POLICY').toUpperCase()} 
-                  <Text style={{ color: COLORS.slate[400], fontWeight: 'normal' }}> (OPTIONAL)</Text>
-                </Text>
+            {(!step || step === 'insurance') && (
+              <View style={styles.mattePanel}>
+                <View style={styles.panelHeader}>
+                  <Ionicons name="shield-outline" size={18} color={COLORS.primary} />
+                  <Text style={styles.panelTitle}>
+                    {t('kyc.insurance', 'INSURANCE POLICY').toUpperCase()} 
+                    <Text style={{ color: COLORS.slate[400], fontWeight: 'normal' }}> (OPTIONAL)</Text>
+                  </Text>
+                </View>
+                <Input 
+                  label={t('kyc.insurance_num', 'POLICY NUMBER').toUpperCase()} 
+                  value={form.insuranceNumber} 
+                  onChangeText={v => updateField('insuranceNumber', v.toUpperCase().replace(/[^A-Z0-9\s-]/g, ''))} 
+                  placeholder="POL 0000 0000" 
+                  maxLength={25} 
+                  success={(form.insuranceNumber || '').length >= 6}
+                />
+                <SecureSlot label={t('kyc.capture_policy', 'POLICY SCAN').toUpperCase()} field="insurancePolicy" image={form.insurancePolicy} state={slotStates.insurancePolicy} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
               </View>
-              <Input 
-                label={t('kyc.insurance_num', 'POLICY NUMBER').toUpperCase()} 
-                value={form.insuranceNumber} 
-                onChangeText={v => updateField('insuranceNumber', v.toUpperCase().replace(/[^A-Z0-9\s-]/g, ''))} 
-                placeholder="POL 0000 0000" 
-                maxLength={25} 
-                success={(form.insuranceNumber || '').length >= 6}
-              />
-              <SecureSlot label={t('kyc.capture_policy', 'POLICY SCAN').toUpperCase()} field="insurancePolicy" image={form.insurancePolicy} state={slotStates.insurancePolicy} onCapture={capturePhoto} onPickGallery={pickFromGallery} isFull />
-            </View>
+            )}
 
             <TouchableOpacity 
               style={[styles.primaryCTA, !isFormValid && styles.primaryCTADisabled]} 
@@ -484,7 +491,7 @@ const styles = StyleSheet.create({
   backBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center' },
   securityTag: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(16, 185, 129, 0.1)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
   securityText: { fontSize: 9, fontWeight: '900', color: '#10B981', letterSpacing: 1 },
-  heroBody: { marginTop: vs(25) },
+  heroBody: { marginTop: vs(12) },
   heroMainRow: { flexDirection: 'row', alignItems: 'center', gap: 16 },
   heroIconBox: { width: 64, height: 64, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.1)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' },
   heroText: { flex: 1 },
@@ -492,7 +499,7 @@ const styles = StyleSheet.create({
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10B981' },
   statusText: { fontSize: 11, color: 'rgba(255,255,255,0.6)', fontWeight: '600' },
-  progressContainer: { marginTop: vs(25) },
+  progressContainer: { marginTop: vs(12) },
   progressLabelRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
   progressLabel: { fontSize: 9, fontWeight: '900', color: 'rgba(255,255,255,0.4)', letterSpacing: 1 },
   progressValue: { fontSize: 12, fontWeight: '900', color: '#FFF' },

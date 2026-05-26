@@ -96,6 +96,13 @@ export interface PaginationDto {
 interface Envelope<T> {
   success: true;
   data: T;
+  /**
+   * Backend may set `warning:'mission_data_unavailable'` on `/orders/active`
+   * when a transient DB blip prevents us from materialising the mission
+   * payload. The FE should treat the response as "no order yet — retry"
+   * rather than an outright failure.
+   */
+  warning?: string;
 }
 interface Paged<T> {
   success: true;
@@ -103,10 +110,34 @@ interface Paged<T> {
   pagination: PaginationDto;
 }
 
+export interface ActiveOrderResult {
+  order: ActiveOrder | null;
+  warning: string | null;
+}
+
 export const orderService = {
   async getActive(): Promise<ActiveOrder | null> {
     const { data } = await apiClient.get<Envelope<ActiveOrder | null>>(ORDER_ENDPOINTS.ACTIVE);
     return data.data;
+  },
+
+  /**
+   * Same call as `getActive` but exposes the backend's optional
+   * `warning:'mission_data_unavailable'` flag so the FE can show a
+   * "syncing, retrying…" banner instead of "No active mission" when
+   * the backend hits a transient DB error.
+   */
+  async getActiveDetailed(): Promise<ActiveOrderResult> {
+    try {
+      const { data } = await apiClient.get<Envelope<ActiveOrder | null>>(ORDER_ENDPOINTS.ACTIVE);
+      return {
+        order: data?.data ?? null,
+        warning: typeof data?.warning === 'string' ? data.warning : null,
+      };
+    } catch (e) {
+      // Network error: bubble up so the caller can decide.
+      throw e;
+    }
   },
 
   async getAvailable(): Promise<ActiveOrder[]> {
@@ -126,36 +157,35 @@ export const orderService = {
     return data.data;
   },
 
-  async reject(orderId: string, reason: RejectReason, note?: string): Promise<void> {
-    await apiClient.post(ORDER_ENDPOINTS.REJECT(orderId), note ? { reason, note } : { reason });
+  async reject(orderId: string, reason: RejectReason = 'other', note?: string): Promise<void> {
+    await apiClient.post(ORDER_ENDPOINTS.REJECT(orderId), { reason, note });
   },
 
-  async setStatus(args: {
-    orderId: string;
-    status: RiderDrivenStatus;
-    failureReason?: string;
-    proofImageUrl?: string;
-  }): Promise<ActiveOrder> {
-    const { orderId, ...body } = args;
-    const { data } = await apiClient.patch<Envelope<ActiveOrder>>(ORDER_ENDPOINTS.STATUS(orderId), body);
+  async updateStatus(orderId: string, status: RiderDrivenStatus): Promise<ActiveOrder> {
+    const { data } = await apiClient.patch<Envelope<ActiveOrder>>(ORDER_ENDPOINTS.STATUS(orderId), { status });
     return data.data;
   },
 
-  async submitProof(orderId: string, proofImageUrl: string): Promise<ActiveOrder> {
-    const { data } = await apiClient.post<Envelope<ActiveOrder>>(ORDER_ENDPOINTS.PROOF(orderId), {
-      proofImageUrl,
+  async uploadProof(orderId: string, imageUri: string): Promise<{ success: true; imageUrl: string }> {
+    // Assuming multipart/form-data for proof upload
+    const formData = new FormData();
+    // @ts-ignore - React Native FormData requires name, type, and uri
+    formData.append('proof', {
+      uri: imageUri,
+      name: `proof_${orderId}.jpg`,
+      type: 'image/jpeg',
     });
-    return data.data;
+
+    const { data } = await apiClient.post<Envelope<{ imageUrl: string }>>(
+      ORDER_ENDPOINTS.PROOF(orderId),
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    );
+    return { success: true, imageUrl: data.data.imageUrl };
   },
 
-  async verifyOtp(orderId: string, otp: string): Promise<{ verified: boolean }> {
-    const { data } = await apiClient.post<Envelope<{ verified: boolean }>>(
-      ORDER_ENDPOINTS.VERIFY_OTP(orderId),
-      { otp },
-    );
-    return data.data;
+  async verifyOtp(orderId: string, otp: string): Promise<{ success: true; order: ActiveOrder }> {
+    const { data } = await apiClient.post<Envelope<ActiveOrder>>(ORDER_ENDPOINTS.VERIFY_OTP(orderId), { otp });
+    return { success: true, order: data.data };
   },
 };
-
-// Legacy alias for any older imports.
-export const ordersService = orderService;

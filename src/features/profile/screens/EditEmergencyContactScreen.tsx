@@ -216,6 +216,9 @@ const styles = StyleSheet.create({
     height: 140,
     backgroundColor: PRIMARY_BLUE,
     zIndex: 100,
+    borderBottomLeftRadius: 35,
+    borderBottomRightRadius: 35,
+    overflow: 'hidden',
   },
   headerGradient: {
     ...StyleSheet.absoluteFillObject,

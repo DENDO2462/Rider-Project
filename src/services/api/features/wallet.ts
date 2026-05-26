@@ -85,9 +85,26 @@ export interface Statement {
 
 export interface WithdrawalResponse {
   transactionId: string;
+  /**
+   * Cashfree transfer reference — present when the backend successfully
+   * created the Cashfree payout. May be `null`/missing if the request was
+   * queued for retry (see `queued`).
+   */
+  cashfreeTransferId?: string | null;
   amount: number;
-  status: 'pending';
+  /**
+   * 'completed' — Cashfree confirmed instant settlement.
+   * 'pending'   — settlement queued, wait for the webhook to flip it.
+   */
+  status: 'completed' | 'pending';
+  /** ISO timestamp the backend expects the settlement to land by. */
   expectedSettlementBy: string;
+  /**
+   * `true` when the backend deferred the Cashfree call to its retry queue
+   * (transient Cashfree outage / pending_jobs row). The FE should show a
+   * "we'll process this shortly" banner instead of a failure toast.
+   */
+  queued?: boolean;
 }
 
 interface Envelope<T> {
@@ -113,16 +130,8 @@ export const walletService = {
       const { data } = await apiClient.get<Envelope<WalletBalance>>(WALLET_ENDPOINTS.BALANCE);
       const payload = data?.data;
       if (payload && typeof payload.totalBalance === 'number') return payload;
-    } catch {
-      /* fall through to zero balance */
-    }
-    return {
-      totalBalance: 0,
-      availableForWithdrawal: 0,
-      pendingSettlement: 0,
-      cashInHand: 0,
-      asOf: Date.now(),
-    };
+    } catch { /* fall through */ }
+    return { totalBalance: 0, availableForWithdrawal: 0, pendingSettlement: 0, cashInHand: 0, asOf: Date.now() };
   },
   async getHistory(args: { page?: number; limit?: number; type?: WalletTransaction['type'] | 'all' } = {}): Promise<Paged<WalletTransaction>> {
     const page = args.page ?? 1;
@@ -132,40 +141,48 @@ export const walletService = {
         params: { page, limit, type: args.type ?? 'all' },
       });
       if (data && Array.isArray(data.data)) return data;
-    } catch {
-      /* fall through */
-    }
-    return {
-      success: true,
-      data: [],
-      pagination: { page, limit, total: 0, totalPages: 0, hasNext: false, hasPrev: false },
-    };
+    } catch { /* fall through */ }
+    return { success: true, data: [], pagination: { page, limit, total: 0, totalPages: 0, hasNext: false, hasPrev: false } };
   },
   async getCashInHand(): Promise<CashInHand> {
     try {
       const { data } = await apiClient.get<Envelope<CashInHand>>(WALLET_ENDPOINTS.CASH_IN_HAND);
       const payload = data?.data;
       if (payload && typeof payload.cashInHand === 'number') return payload;
-    } catch {
-      /* fall through */
-    }
+    } catch { /* fall through */ }
     return { cashInHand: 0, pendingCodOrders: [], lastReconciled: null };
   },
   async reconcileCashInHand(args: { amount: number; method: 'hub_deposit' | 'upi_transfer' | 'admin_adjustment'; reference?: string }): Promise<CashInHand> {
     const { data } = await apiClient.post<Envelope<CashInHand>>(WALLET_ENDPOINTS.CASH_RECONCILE, args);
     return data.data;
   },
-  async initiateCashInHandPayment(args: { amount: number; method: 'upi' | 'card' | 'app' }): Promise<{ orderId: string; paymentSessionId: string; paymentUrl: string }> {
-    const { data } = await apiClient.post<Envelope<{ orderId: string; paymentSessionId: string; paymentUrl: string }>>(WALLET_ENDPOINTS.CASH_PAYMENT_INITIATE, args);
-    return data.data;
+  async initiateCashInHandPayment(args: {
+    amount: number;
+    method: 'upi' | 'card' | 'app';
+    upiApp?: string; // 'gpay' | 'phonepe' | 'paytm' | 'bhim' — forwarded to Cashfree on backend
+  }): Promise<{ orderId: string; paymentSessionId: string; paymentUrl: string }> {
+    type InitiateBody = { orderId: string; paymentSessionId: string; paymentUrl: string };
+    type InitiateResponse = (InitiateBody & { success: true }) | (Envelope<InitiateBody>);
+    const { data } = await apiClient.post<InitiateResponse>(
+      WALLET_ENDPOINTS.CASH_PAYMENT_INITIATE,
+      args,
+    );
+    // Backend may return the fields at top-level OR nested inside data{}
+    if ((data as InitiateBody)?.orderId) {
+      const flat = data as InitiateBody;
+      return {
+        orderId          : flat.orderId,
+        paymentSessionId : flat.paymentSessionId,
+        paymentUrl       : flat.paymentUrl ?? '',
+      };
+    }
+    return (data as Envelope<InitiateBody>).data;
   },
   async getBankAccounts(): Promise<BankAccount[]> {
     try {
       const { data } = await apiClient.get<Envelope<BankAccount[]>>(WALLET_ENDPOINTS.BANK_ACCOUNTS);
       return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+    } catch { return []; }
   },
   async addBankAccount(body: AddBankAccountBody): Promise<BankAccount> {
     const { data } = await apiClient.post<Envelope<BankAccount>>(WALLET_ENDPOINTS.BANK_ACCOUNTS, body);
@@ -178,29 +195,15 @@ export const walletService = {
   async getAllowance(): Promise<Allowance> {
     try {
       const { data } = await apiClient.get<Envelope<Allowance>>(WALLET_ENDPOINTS.ALLOWANCE);
-      const payload = data?.data;
-      if (payload && typeof payload.eligibleAmount === 'number') return payload;
+      return data.data;
     } catch {
-      /* fall through to defaults */
+      return { eligibleAmount: 0, usedAmount: 0, nextResetDate: '', fuelAllowance: { perKm: 0, monthlyEarned: 0 } };
     }
-    // Backend route returned an unexpected payload (or 404 / 500). Hand the
-    // screen a safe, empty shape so it renders an empty state instead of
-    // crashing on `data.data` / property reads.
-    return {
-      eligibleAmount: 0,
-      usedAmount: 0,
-      nextResetDate: '',
-      fuelAllowance: { perKm: 0, monthlyEarned: 0 },
-    };
   },
-  async getStatements(month?: string): Promise<Statement[]> {
+  async getStatements(): Promise<Statement[]> {
     try {
-      const { data } = await apiClient.get<Envelope<Statement[]>>(WALLET_ENDPOINTS.STATEMENTS, {
-        params: month ? { month } : {},
-      });
+      const { data } = await apiClient.get<Envelope<Statement[]>>(WALLET_ENDPOINTS.STATEMENTS);
       return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+    } catch { return []; }
   },
 };

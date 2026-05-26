@@ -12,7 +12,7 @@
  *   - Places API       (optional — autocomplete search)
  *
  * Get your key: https://console.cloud.google.com/apis/credentials
- * Restrict the key to your app's bundle ID (com.cravix.rider) in production.
+ * Restrict the key to your app's bundle ID (com.dendo.rider) in production.
  */
 import { ENV } from '@/core/config/env';
 

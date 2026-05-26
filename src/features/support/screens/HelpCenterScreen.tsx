@@ -173,7 +173,7 @@ export default function HelpCenter() {
                style={[styles.contactItem, { borderBottomColor: borderColor }]} 
                onPress={() => {
                  const phoneNumber = '+919876543210';
-                 const message = encodeURIComponent('Support Request: I need help with my Cravix account.');
+                 const message = encodeURIComponent('Support Request: I need help with my Dendo account.');
                  Linking.openURL(`https://wa.me/${phoneNumber}?text=${message}`);
                }}
              >
@@ -204,7 +204,7 @@ export default function HelpCenter() {
             onPress={() => router.push('/app-guide')}
           >
             <View style={styles.guidePromoText}>
-              <Text style={styles.guidePromoTitle}>New to Cravix?</Text>
+              <Text style={styles.guidePromoTitle}>New to Dendo?</Text>
               <Text style={styles.guidePromoSub}>Interactive walkthroughs for all app features</Text>
             </View>
             <View style={styles.guidePromoIcon}>
@@ -221,7 +221,15 @@ export default function HelpCenter() {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  header: { height: 200, backgroundColor: PRIMARY_BLUE, zIndex: 100, elevation: 5 },
+  header: { 
+    height: 200, 
+    backgroundColor: PRIMARY_BLUE, 
+    zIndex: 100, 
+    elevation: 5,
+    borderBottomLeftRadius: 40,
+    borderBottomRightRadius: 40,
+    overflow: 'hidden'
+  },
   headerGradient: { ...StyleSheet.absoluteFillObject },
   headerContent: { flex: 1, paddingHorizontal: 20 },
   navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 10 },

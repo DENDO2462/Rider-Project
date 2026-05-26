@@ -15,6 +15,7 @@ import {
   type Statement,
   type WalletBalance,
   type WalletTransaction,
+  type WithdrawalResponse,
 } from '@/services/api/features/wallet';
 
 // ─── Balance ────────────────────────────────────────────────────
@@ -98,13 +99,20 @@ export function useCashInHand() {
     void refresh();
   }, [refresh]);
 
-  const reconcile = useCallback(async (args: { amount: number; method: 'hub_deposit' | 'upi_transfer'; reference?: string }) => {
-    const updated = await walletService.reconcileCashInHand(args);
-    setData(updated);
-    return updated;
-  }, []);
+  const reconcile = useCallback(
+    async (args: {
+      amount: number;
+      method: 'hub_deposit' | 'upi_transfer' | 'admin_adjustment';
+      reference?: string;
+    }) => {
+      const updated = await walletService.reconcileCashInHand(args);
+      setData(updated);
+      return updated;
+    },
+    [],
+  );
 
-  const initiatePayment = useCallback(async (args: { amount: number; method: 'upi' | 'card' | 'app' }) => {
+  const initiatePayment = useCallback(async (args: { amount: number; method: 'upi' | 'card' | 'app'; upiApp?: string }) => {
     return await walletService.initiateCashInHandPayment(args);
   }, []);
 
@@ -139,7 +147,7 @@ export function useBankAccounts() {
   const addAccount = useCallback(
     async (body: Parameters<typeof walletService.addBankAccount>[0]) => {
       const created = await walletService.addBankAccount(body);
-      setAccounts((prev) => {
+      setAccounts((prev: BankAccount[]) => {
         // Push to top + ensure single primary on the FE side too.
         const next = prev.map((a) => (created.isPrimary ? { ...a, isPrimary: false } : a));
         return [created, ...next];
@@ -149,7 +157,19 @@ export function useBankAccounts() {
     [],
   );
 
-  return { accounts, loading, error, refresh, addAccount };
+  /**
+   * Bank-account withdrawal — backed by Cashfree Payouts. Returns the full
+   * envelope (transactionId, cashfreeTransferId, status, queued flag) so the
+   * caller can show "instant settlement" vs "queued, processing" UX.
+   */
+  const withdraw = useCallback(
+    async (args: { amount: number; bankAccountId: string }): Promise<WithdrawalResponse> => {
+      return await walletService.withdraw(args);
+    },
+    [],
+  );
+
+  return { accounts, loading, error, refresh, addAccount, withdraw };
 }
 
 // ─── Allowance + statements ─────────────────────────────────────
@@ -187,7 +207,8 @@ export function useStatements() {
     setLoading(true);
     setError(null);
     try {
-      setItems(await walletService.getStatements());
+      const list = await walletService.getStatements();
+      setItems(list);
     } catch (e: unknown) {
       setError((e as { message?: string } | undefined)?.message ?? 'Failed to load statements');
     } finally {

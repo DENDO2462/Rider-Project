@@ -64,43 +64,42 @@ const aggregateAvailableToHeatmap = (
 export const useDemandData = () => {
   const { location } = useLocation();
   const [demandPoints, setDemandPoints] = useState<DemandPoint[]>([]);
+  const [loading, setLoading] = useState<boolean>(false);
 
   useEffect(() => {
     let cancelled = false;
 
     const load = async () => {
       try {
-        const bounds = location
-          ? `${location.latitude - BOX_HALF_DEG},${location.longitude - BOX_HALF_DEG},${location.latitude + BOX_HALF_DEG},${location.longitude + BOX_HALF_DEG}`
-          : undefined;
-        const points = await locationService.getHeatmap(
-          bounds ? { city: 'bengaluru', bounds } : { city: 'bengaluru' },
-        );
-
-        if (cancelled) return;
-
-        if (points.length > 0) {
-          setDemandPoints(
-            points.map((p, i) => ({
-              id: `demand-${i}`,
-              latitude: p.latitude,
-              longitude: p.longitude,
-              weight: p.weight,
-            })),
-          );
+        setLoading(true);
+        // 1. Try dedicated heatmap endpoint
+        const heatmap = await locationService.getHeatmap();
+        if (heatmap && heatmap.length > 0) {
+          const points = heatmap.map((p, i) => ({
+            id: `heatmap-${i}`,
+            latitude: p.latitude,
+            longitude: p.longitude,
+            weight: p.weight,
+          }));
+          if (!cancelled) setDemandPoints(points);
           return;
         }
 
-        try {
-          const available = await orderService.getAvailable();
-          if (cancelled) return;
-          setDemandPoints(aggregateAvailableToHeatmap(available));
-        } catch (e) {
-          if (__DEV__) console.warn('[heatmap] fallback fetch failed', (e as Error).message);
-          if (!cancelled) setDemandPoints([]);
+        // 2. Fallback: Aggregate from available orders
+        const available = await orderService.getAvailable();
+        if (available && available.length > 0) {
+          const points = aggregateAvailableToHeatmap(available);
+          if (!cancelled) setDemandPoints(points);
+          return;
         }
+
+        // 3. Last resort: empty array
+        if (!cancelled) setDemandPoints([]);
       } catch (e) {
-        if (__DEV__) console.warn('[heatmap] fetch failed', (e as Error).message);
+        if (__DEV__) console.warn('Heatmap load failed:', e);
+        if (!cancelled) setDemandPoints([]);
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     };
 
@@ -113,5 +112,5 @@ export const useDemandData = () => {
     };
   }, [location?.latitude, location?.longitude]);
 
-  return { demandPoints };
+  return { demandPoints, loading };
 };

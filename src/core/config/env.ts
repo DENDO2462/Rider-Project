@@ -33,22 +33,22 @@ export const ENV = {
   /**
    * driver-service REST base URL.
    * Dev:  http://localhost:5003  (direct to driver-service)
-   * Prod: https://api.cravix.in  (via Nginx → driver-service:5003)
+   * Prod: https://api.dendo.in  (via Nginx → driver-service:5003)
    */
   API_URL:
     process.env.EXPO_PUBLIC_API_URL ??
     extra.apiUrl ??
-    (isDev ? 'http://localhost:5003' : 'https://api.cravix.in'),
+    (isDev ? 'http://localhost:5003' : 'https://api.dendo.in'),
 
   /**
    * realtime-service Socket.IO URL.
    * Dev:  http://localhost:5004  (direct to realtime-service)
-   * Prod: https://api.cravix.in  (via Nginx → realtime-service:5004)
+   * Prod: https://api.dendo.in  (via Nginx → realtime-service:5004)
    */
   SOCKET_URL:
     process.env.EXPO_PUBLIC_SOCKET_URL ??
     extra.socketUrl ??
-    (isDev ? 'http://localhost:5004' : 'https://api.cravix.in'),
+    (isDev ? 'http://localhost:5004' : 'https://api.dendo.in'),
 
   IS_PROD:
     (process.env.EXPO_PUBLIC_IS_PROD === 'true') ||

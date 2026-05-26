@@ -67,8 +67,7 @@ export default function Settings() {
     { code: 'hi', label: 'हिन्दी' },
     { code: 'kn', label: 'ಕನ್ನಡ' },
     { code: 'ml', label: 'മലയാളം' },
-    { code: 'te', label: 'తెలుగు' },
-    { code: 'gu', label: 'ગુજરાતી' }
+    { code: 'te', label: 'తెలుగు' }
   ];
 
   const handleLogout = async () => {
@@ -226,8 +225,8 @@ export default function Settings() {
           </TouchableOpacity>
 
           <View style={styles.footer}>
-            <Text style={[styles.versionTag, { color: subtextColor }]}>Cravix Rider v4.2.0 (Build 882)</Text>
-            <Text style={[styles.copyTag, { color: borderColor }]}>© 2026 Cravix Technologies Private Limited</Text>
+            <Text style={[styles.versionTag, { color: subtextColor }]}>Dendo Rider v4.2.0 (Build 882)</Text>
+            <Text style={[styles.copyTag, { color: borderColor }]}>© 2026 Dendo Technologies Private Limited</Text>
           </View>
         </View>
       </ScrollView>
@@ -260,6 +259,9 @@ const styles = StyleSheet.create({
     backgroundColor: PRIMARY_BLUE,
     zIndex: 100,
     elevation: 5,
+    borderBottomLeftRadius: 35,
+    borderBottomRightRadius: 35,
+    overflow: 'hidden',
   },
   headerGradient: {
     ...StyleSheet.absoluteFillObject,
@@ -267,12 +269,13 @@ const styles = StyleSheet.create({
   headerContent: {
     flex: 1,
     paddingHorizontal: 20,
+    justifyContent: 'center',
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    marginTop: 10,
   },
   backBtn: {
     width: 44,

@@ -1,41 +1,43 @@
+import { useSettings } from "@/core/providers/SettingsContext";
+import { useEarnings } from "@/features/earnings/hooks/useEarnings";
+import { BottomDecor } from "@/shared/components/layout/BottomDecor";
+import { useThemeColor } from "@/shared/hooks/use-theme-color";
+import { useSpotlightTour } from "@/shared/hooks/useSpotlightTour";
+import { useTourStore } from "@/shared/store/tourStore";
+import { SHADOWS } from "@/shared/theme";
+import { vs } from "@/shared/utils/responsive";
+import { Feather } from "@expo/vector-icons";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import React, { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   Dimensions,
   Image,
+  RefreshControl,
   ScrollView,
   StyleSheet,
-  View,
   Text,
   TouchableOpacity,
-  RefreshControl,
+  View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { vs } from "@/shared/utils/responsive";
-import { BottomDecor } from "@/shared/components/layout/BottomDecor";
-import { useTourStore } from "@/shared/store/tourStore";
-import { useSpotlightTour } from "@/shared/hooks/useSpotlightTour";
-import { Feather } from "@expo/vector-icons";
-import { useTranslation } from "react-i18next";
-import { useSettings } from "@/core/providers/SettingsContext";
-import { useThemeColor } from "@/shared/hooks/use-theme-color";
-import { useEarnings } from "@/features/earnings/hooks/useEarnings";
 
 // Home Feature Components & Hooks
-import { useHomeData } from "../hooks/useHomeData";
-import { useDutyGate } from "../hooks/useDutyGate";
-import { HomeHeader } from "../components/HomeHeader";
-import { DutyToggleCard } from "../components/DutyToggleCard";
-import { PerformanceStats } from "../components/PerformanceStats";
-import { GoalTracker } from "../components/GoalTracker";
-import { WeeklyInsights } from "../components/WeeklyInsights";
-import { GateBanner } from "@/shared/components/feedback/GateBanner";
 import { SettleBalanceModal } from "@/features/wallet/components/SettleBalanceModal";
+import socketClient from "@/services/socket/socketClient";
+import { GateBanner } from "@/shared/components/feedback/GateBanner";
+import { DutyToggleCard } from "../components/DutyToggleCard";
+import { GoalTracker } from "../components/GoalTracker";
+import { HomeHeader } from "../components/HomeHeader";
+import { PerformanceStats } from "../components/PerformanceStats";
+import { WeeklyInsights } from "../components/WeeklyInsights";
+import { useDutyGate } from "../hooks/useDutyGate";
+import { useHomeData } from "../hooks/useHomeData";
 
-const { width } = Dimensions.get('window');
+const { width } = Dimensions.get("window");
 const PRIMARY_BLUE = "#1800ad";
 
 export default function Home() {
@@ -55,16 +57,11 @@ export default function Home() {
     insights: useRef<View>(null),
   };
 
-  const keys = ['header', 'status', 'metrics', 'heatmap', 'goal', 'insights'];
+  const keys = ["header", "status", "metrics", "heatmap", "goal", "insights"];
 
   // Custom Hooks
-  const {
-    isOnline,
-    riderName,
-    profileImage,
-    getGreeting,
-    toggleDuty
-  } = useHomeData();
+  const { isOnline, riderName, profileImage, getGreeting, toggleDuty } =
+    useHomeData();
 
   // Duty-gate (KYC verified + wallet >= 0). When blocked, the toggle is
   // disabled and a banner appears at the top of the screen explaining why.
@@ -72,26 +69,36 @@ export default function Home() {
   const [settleVisible, setSettleVisible] = React.useState(false);
 
   const onGateAction = () => {
-    if (gate.reason === 'wallet_negative') {
+    if (gate.reason === "wallet_negative") {
       setSettleVisible(true);
       return;
     }
-    if (gate.reason === 'kyc_under_review' || gate.reason === 'kyc_rejected' || gate.reason === 'kyc_not_started') {
-      router.push('/kyc');
+    if (
+      gate.reason === "kyc_under_review" ||
+      gate.reason === "kyc_rejected" ||
+      gate.reason === "kyc_not_started"
+    ) {
+      router.push("/kyc");
     }
   };
 
-  const guardedToggle = React.useCallback(async (next: boolean) => {
-    if (next && !gate.canGoOnline) {
-      onGateAction();
-      return;
-    }
-    await toggleDuty(next);
-  }, [gate.canGoOnline, gate.reason, toggleDuty]);
+  const guardedToggle = React.useCallback(
+    async (next: boolean) => {
+      if (next && !gate.canGoOnline) {
+        onGateAction();
+        return;
+      }
+      await toggleDuty(next);
+    },
+    [gate.canGoOnline, gate.reason, toggleDuty],
+  );
 
   const { showWelcome, setScrollRef, setScrollY } = useTourStore();
-  const { onLayoutTarget, onScrollBeginDrag, onMomentumScrollEnd } = useSpotlightTour();
-  const [tourVisible, setTourVisible] = React.useState(params.showTour === 'true');
+  const { onLayoutTarget, onScrollBeginDrag, onMomentumScrollEnd } =
+    useSpotlightTour();
+  const [tourVisible, setTourVisible] = React.useState(
+    params.showTour === "true",
+  );
 
   React.useEffect(() => {
     setScrollRef(scrollRef);
@@ -101,36 +108,78 @@ export default function Home() {
   React.useEffect(() => {
     if (!tourVisible) return;
     setTourVisible(false);
-    showWelcome('home', [
-      { id: 'header', title: "Quick Actions", desc: "Access your profile, notifications, and app instructions quickly from here.", icon: "flash", iconType: "Ionicons", targetRef: refs.header, padding: 2 },
-      { id: 'status', title: "Status Toggle", desc: "Switch this on to go online and start receiving high-priority order pings.", icon: "power", iconType: "Ionicons", targetRef: refs.status, padding: 2 },
-      { id: 'metrics', title: "Performance Metrics", desc: "Track your real-time earnings and mission counts for the current day.", icon: "bar-chart", iconType: "Ionicons", targetRef: refs.metrics },
-      { id: 'heatmap', title: "Operational Heatmap", desc: "View live demand hotspots in your city to find areas with higher payouts.", icon: "map", iconType: "Feather", targetRef: refs.heatmap },
-      { id: 'goal', title: "Daily Goal", desc: "Stay motivated by tracking your daily goal and unlocking bonus rewards.", icon: "trending-up", iconType: "Ionicons", targetRef: refs.goal },
-      { id: 'insights', title: "Weekly Insights", desc: "Analyze your performance trends over the last 7 days to optimize your shifts.", icon: "analytics", iconType: "Ionicons", targetRef: refs.insights },
+    showWelcome("home", [
+      {
+        id: "header",
+        title: "Quick Actions",
+        desc: "Access your profile, notifications, and app instructions quickly from here.",
+        icon: "flash",
+        iconType: "Ionicons",
+        targetRef: refs.header,
+        padding: 2,
+      },
+      {
+        id: "status",
+        title: "Status Toggle",
+        desc: "Switch this on to go online and start receiving high-priority order pings.",
+        icon: "power",
+        iconType: "Ionicons",
+        targetRef: refs.status,
+        padding: 2,
+      },
+      {
+        id: "metrics",
+        title: "Performance Metrics",
+        desc: "Track your real-time earnings and mission counts for the current day.",
+        icon: "bar-chart",
+        iconType: "Ionicons",
+        targetRef: refs.metrics,
+      },
+      {
+        id: "heatmap",
+        title: "Operational Heatmap",
+        desc: "View live demand hotspots in your city to find areas with higher payouts.",
+        icon: "map",
+        iconType: "Feather",
+        targetRef: refs.heatmap,
+      },
+      {
+        id: "goal",
+        title: "Daily Goal",
+        desc: "Stay motivated by tracking your daily goal and unlocking bonus rewards.",
+        icon: "trending-up",
+        iconType: "Ionicons",
+        targetRef: refs.goal,
+      },
+      {
+        id: "insights",
+        title: "Weekly Insights",
+        desc: "Analyze your performance trends over the last 7 days to optimize your shifts.",
+        icon: "analytics",
+        iconType: "Ionicons",
+        targetRef: refs.insights,
+      },
     ]);
   }, [tourVisible]);
+  
 
   const { t } = useTranslation();
   const { darkMode } = useSettings();
   const isDark = darkMode;
-  const textColor = useThemeColor({}, 'text');
-  const subtextColor = useThemeColor({}, 'subtext');
-  const bgColor = useThemeColor({}, 'background');
-  const cardColor = useThemeColor({}, 'card');
+  const textColor = useThemeColor({}, "text");
+  const subtextColor = useThemeColor({}, "subtext");
+  const bgColor = useThemeColor({}, "background");
+  const cardColor = useThemeColor({}, "card");
 
-  const { refresh: refreshEarnings } = useEarnings('today');
+  const { refresh: refreshEarnings } = useEarnings("today");
   const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = React.useCallback(async () => {
     setRefreshing(true);
     try {
-      await Promise.all([
-        gate.refresh(),
-        refreshEarnings(),
-      ]);
+      await Promise.all([gate.refresh(), refreshEarnings()]);
     } catch (e) {
-      if (__DEV__) console.warn('Refresh failed:', e);
+      if (__DEV__) console.warn("Refresh failed:", e);
     } finally {
       setRefreshing(false);
     }
@@ -147,9 +196,9 @@ export default function Home() {
         showsVerticalScrollIndicator={false}
         scrollEventThrottle={16}
         refreshControl={
-          <RefreshControl 
-            refreshing={refreshing} 
-            onRefresh={onRefresh} 
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
             tintColor="#FFF"
             colors={[PRIMARY_BLUE]}
           />
@@ -186,19 +235,17 @@ export default function Home() {
         </View>
 
         <SafeAreaView edges={["top"]} style={styles.safeHeader}>
-          
           <View ref={refs.header} collapsable={false}>
-            <HomeHeader 
+            <HomeHeader
               greeting={getGreeting()}
               riderName={riderName}
               profileImage={profileImage}
               isOnline={isOnline}
-              onLayout={onLayoutTarget('header')}
+              onLayout={onLayoutTarget("header")}
             />
           </View>
 
           <View style={styles.mainOverlap}>
-
             {gate.reason ? (
               <GateBanner
                 reason={gate.reason}
@@ -207,7 +254,11 @@ export default function Home() {
               />
             ) : null}
 
-            <View ref={refs.status} onLayout={onLayoutTarget('status')} collapsable={false}>
+            <View
+              ref={refs.status}
+              onLayout={onLayoutTarget("status")}
+              collapsable={false}
+            >
               <DutyToggleCard
                 isOnline={isOnline}
                 onToggle={guardedToggle}
@@ -215,14 +266,18 @@ export default function Home() {
               />
             </View>
 
-            <View ref={refs.metrics} onLayout={onLayoutTarget('metrics')} collapsable={false}>
+            <View
+              ref={refs.metrics}
+              onLayout={onLayoutTarget("metrics")}
+              collapsable={false}
+            >
               <PerformanceStats />
             </View>
 
             {/* HEATMAP ACCESS */}
             <View
               ref={refs.heatmap}
-              onLayout={onLayoutTarget('heatmap')}
+              onLayout={onLayoutTarget("heatmap")}
               collapsable={false}
             >
               <TouchableOpacity
@@ -230,30 +285,62 @@ export default function Home() {
                 onPress={() => router.push("/heatmap")}
               >
                 <LinearGradient
-                  colors={isDark ? ["#1E293B", "#334155"] : ["#EEF2FF", "#E0E7FF"]}
+                  colors={
+                    isDark ? ["#1E293B", "#334155"] : ["#EEF2FF", "#E0E7FF"]
+                  }
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.heatmapBanner}
                 >
-                  <View style={[styles.hmIconWrap, { backgroundColor: isDark ? 'rgba(255,255,255,0.1)' : '#FFF' }]}>
-                    <Feather name="map" size={20} color={isDark ? "#FFF" : PRIMARY_BLUE} />
+                  <View
+                    style={[
+                      styles.hmIconWrap,
+                      {
+                        backgroundColor: isDark
+                          ? "rgba(255,255,255,0.1)"
+                          : "#FFF",
+                      },
+                    ]}
+                  >
+                    <Feather
+                      name="map"
+                      size={20}
+                      color={isDark ? "#FFF" : PRIMARY_BLUE}
+                    />
                   </View>
                   <View style={styles.hmTextWrap}>
-                    <Text style={[styles.hmTitle, { color: textColor }]}>{t('home.demand_heatmap')}</Text>
+                    <Text style={[styles.hmTitle, { color: textColor }]}>
+                      {t("home.demand_heatmap")}
+                    </Text>
                     <Text style={[styles.hmSub, { color: subtextColor }]}>
-                      {t('home.heatmap_desc', 'Identify high-demand zones instantly')}
+                      {t(
+                        "home.heatmap_desc",
+                        "Identify high-demand zones instantly",
+                      )}
                     </Text>
                   </View>
-                  <Feather name="chevron-right" size={20} color={isDark ? "#FFF" : PRIMARY_BLUE} />
+                  <Feather
+                    name="chevron-right"
+                    size={20}
+                    color={isDark ? "#FFF" : PRIMARY_BLUE}
+                  />
                 </LinearGradient>
               </TouchableOpacity>
             </View>
 
-            <View ref={refs.goal} onLayout={onLayoutTarget('goal')} collapsable={false}>
+            <View
+              ref={refs.goal}
+              onLayout={onLayoutTarget("goal")}
+              collapsable={false}
+            >
               <GoalTracker />
             </View>
 
-            <View ref={refs.insights} onLayout={onLayoutTarget('insights')} collapsable={false}>
+            <View
+              ref={refs.insights}
+              onLayout={onLayoutTarget("insights")}
+              collapsable={false}
+            >
               <WeeklyInsights />
             </View>
 
@@ -266,7 +353,9 @@ export default function Home() {
         onClose={() => setSettleVisible(false)}
         amount={gate.amountDue}
         purpose="cod_settlement"
-        onPaid={() => { void gate.refresh(); }}
+        onPaid={() => {
+          void gate.refresh();
+        }}
       />
     </View>
   );
@@ -275,14 +364,14 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F4F7FA" },
   heroBg: {
-    height: vs(280),
+    height: vs(260),
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     borderBottomLeftRadius: 40,
     borderBottomRightRadius: 40,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   blob1: {
     position: "absolute",
@@ -319,7 +408,7 @@ const styles = StyleSheet.create({
   },
   mainOverlap: {
     marginTop: 0,
-    gap: 20,
+    gap: 16,
   },
   scrollContent: {
     paddingTop: 0,
@@ -330,6 +419,9 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 20,
     gap: 12,
+    marginTop: -8,
+    backgroundColor: "#FFF",
+    ...SHADOWS.soft,
   },
   hmIconWrap: {
     width: 44,
@@ -349,5 +441,34 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "500",
     marginTop: 2,
+  },
+  devSection: {
+    marginTop: 10,
+    marginBottom: 20,
+    paddingHorizontal: 5,
+  },
+  devLabel: {
+    fontSize: 10,
+    fontWeight: "900",
+    color: "#94A3B8",
+    letterSpacing: 1.5,
+    marginBottom: 12,
+  },
+  simulateBtn: {
+    borderRadius: 16,
+    overflow: "hidden",
+    ...SHADOWS.medium,
+  },
+  simulateGrad: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 14,
+    gap: 10,
+  },
+  simulateText: {
+    color: "#FFF",
+    fontSize: 14,
+    fontWeight: "800",
   },
 });

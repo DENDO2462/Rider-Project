@@ -59,7 +59,7 @@ const styles = StyleSheet.create({
   quickActionsGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: SPACING.l,
+    marginBottom: SPACING.m,
   },
   quickActionCard: {
     width: (SCREEN_WIDTH - SPACING.l * 2 - SPACING.m * 2) / 3,

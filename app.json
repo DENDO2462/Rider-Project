@@ -1,29 +1,29 @@
 {
   "expo": {
-    "name": "Cravix Rider",
-    "slug": "cravix-rider",
+    "name": "Dendo Rider",
+    "slug": "dendo-rider",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./src/assets/images/icon.png",
-    "scheme": "cravix-rider",
+    "scheme": "dendo-rider",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.cravix.rider",
+      "bundleIdentifier": "com.dendo.rider",
       "config": {
         "googleMapsApiKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg"
       },
       "infoPlist": {
-        "NSCameraUsageDescription": "Cravix Rider needs camera access to capture KYC documents and delivery proof photos.",
-        "NSPhotoLibraryUsageDescription": "Cravix Rider needs photo-library access so you can upload KYC documents.",
-        "NSLocationWhenInUseUsageDescription": "Cravix Rider needs your location while you are on duty to assign nearby orders and provide turn-by-turn navigation.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Cravix Rider continues to track your location during an active shift to keep deliveries on schedule.",
-        "NSMicrophoneUsageDescription": "Cravix Rider may use the microphone for in-app voice support calls.",
+        "NSCameraUsageDescription": "Dendo Rider needs camera access to capture KYC documents and delivery proof photos.",
+        "NSPhotoLibraryUsageDescription": "Dendo Rider needs photo-library access so you can upload KYC documents.",
+        "NSLocationWhenInUseUsageDescription": "Dendo Rider needs your location while you are on duty to assign nearby orders and provide turn-by-turn navigation.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Dendo Rider continues to track your location during an active shift to keep deliveries on schedule.",
+        "NSMicrophoneUsageDescription": "Dendo Rider may use the microphone for in-app voice support calls.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.cravix.rider",
+      "package": "com.dendo.rider",
       "config": {
         "googleMaps": {
           "apiKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg"
@@ -53,9 +53,12 @@
         {
           "action": "VIEW",
           "data": {
-            "scheme": "cravix-rider"
+            "scheme": "dendo-rider"
           },
-          "category": ["BROWSABLE", "DEFAULT"]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
         }
       ]
     },
@@ -69,7 +72,7 @@
       [
         "expo-splash-screen",
         {
-          "image": "./src/assets/images/logo.png",
+          "image": "./src/assets/images/logo1.png",
           "imageWidth": 240,
           "resizeMode": "contain",
           "backgroundColor": "#002B5B",
@@ -81,21 +84,21 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Cravix Rider needs camera access to capture KYC documents and delivery proof photos."
+          "cameraPermission": "Dendo Rider needs camera access to capture KYC documents and delivery proof photos."
         }
       ],
       [
         "expo-image-picker",
         {
-          "photosPermission": "Cravix Rider needs photo-library access so you can upload KYC documents.",
-          "cameraPermission": "Cravix Rider needs camera access to capture KYC documents."
+          "photosPermission": "Dendo Rider needs photo-library access so you can upload KYC documents.",
+          "cameraPermission": "Dendo Rider needs camera access to capture KYC documents."
         }
       ],
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Cravix Rider tracks your location during an active shift to assign nearby orders and provide turn-by-turn navigation.",
-          "locationWhenInUsePermission": "Cravix Rider needs your location while you are on duty.",
+          "locationAlwaysAndWhenInUsePermission": "Dendo Rider tracks your location during an active shift to assign nearby orders and provide turn-by-turn navigation.",
+          "locationWhenInUsePermission": "Dendo Rider needs your location while you are on duty.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": true
         }
@@ -105,14 +108,16 @@
         {
           "color": "#002B5B"
         }
-      ]
+      ],
+      "expo-font",
+      "expo-web-browser"
     ],
     "extra": {
       "eas": {
-        "projectId": "9f0c1795-14ab-42b8-bc45-b375158cd7c5"
+        "projectId": "1f422baa-5616-45f3-a517-88535159d43c"
       },
-      "apiUrl": "http://13.234.175.212",
-      "socketUrl": "http://13.234.175.212",
+      "apiUrl": "https://api.dendo.store",
+      "socketUrl": "https://api.dendo.store",
       "isProd": true,
       "googleMapsKey": "AIzaSyAJwWTQ2_zJwu-PXBPtEl9gonFxl0DC3rg",
       "router": {}

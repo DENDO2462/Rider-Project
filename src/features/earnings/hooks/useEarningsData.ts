@@ -12,7 +12,7 @@ export function useEarningsData() {
 
   const orderStats = useMemo(() => ({
     accepted: summary?.totalOrders ?? 0,
-    received: (summary?.totalOrders ?? 0) + 2, // Mocking received as accepted + some delta for acceptance rate
+    received: summary?.totalOrders ?? 0, 
   }), [summary]);
 
   const secondsOnline = (summary?.onlineHours ?? 0) * 3600;

@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   headerHero: {
-    height: vs(240),
+    height: vs(220),
     backgroundColor: COLORS.primary,
     borderBottomLeftRadius: ms(45),
     borderBottomRightRadius: ms(45),
@@ -509,25 +509,26 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   heroMain: {
-    marginTop: SPACING.l,
-    gap: SPACING.s,
+    marginTop: SPACING.m,
+    gap: SPACING.xs,
   },
   mainTitle: {
     ...TYPOGRAPHY.hero,
     color: '#FFF',
-    fontSize: ms(30),
+    fontSize: ms(28),
   },
   subTitle: {
     ...TYPOGRAPHY.body,
     color: 'rgba(255,255,255,0.7)',
     maxWidth: '85%',
+    fontSize: 12,
   },
   mainContent: {
     paddingHorizontal: SPACING.l,
-    marginTop: SPACING.l,
+    marginTop: vs(20),
   },
   section: {
-    marginBottom: SPACING.l,
+    marginBottom: SPACING.m,
   },
   sectionHeader: {
     marginBottom: SPACING.s,

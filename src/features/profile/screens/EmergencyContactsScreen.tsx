@@ -270,6 +270,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#1800ad',
     zIndex: 100,
     elevation: 5,
+    borderBottomLeftRadius: 35,
+    borderBottomRightRadius: 35,
+    overflow: 'hidden',
   },
   headerGradient: {
     ...StyleSheet.absoluteFillObject,
@@ -277,12 +280,13 @@ const styles = StyleSheet.create({
   headerContent: {
     flex: 1,
     paddingHorizontal: 20,
+    justifyContent: 'center',
   },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    marginTop: 10,
   },
   backBtn: {
     width: 44,

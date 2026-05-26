@@ -17,6 +17,13 @@ interface LocationContextType {
   isTracking: boolean;
   startTracking: () => Promise<void>;
   stopTracking: () => Promise<void>;
+  /**
+   * When the rider has an active mission, calling this attaches the
+   * current `orderId` to every `driver:location` emit so the customer's
+   * tracking screen receives the same GPS points (server fans out to
+   * `order:{orderId}` room).  Pass `null` to clear.
+   */
+  setActiveOrderId: (orderId: string | null) => void;
 }
 
 export const LocationContext = createContext<LocationContextType | undefined>(undefined);
@@ -30,6 +37,14 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isTracking, setIsTracking] = useState(false);
   const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
   const lastSentRef = useRef<{ ts: number; lat: number; lng: number } | null>(null);
+  // Ref (not state) so a re-render inside the watch callback doesn't churn
+  // — the only side effect of changing the order id is "next emit carries
+  // the new id".
+  const activeOrderIdRef = useRef<string | null>(null);
+
+  const setActiveOrderId = useCallback((orderId: string | null) => {
+    activeOrderIdRef.current = orderId;
+  }, []);
 
   // Distance-haversine in metres (cheap small-angle approx).
   const moveDistanceMeters = (a: { lat: number; lng: number }, b: { lat: number; lng: number }) => {
@@ -67,6 +82,9 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         speed: next.speed ?? undefined,
         accuracy: next.accuracy ?? undefined,
         capturedAt: nowMs,
+        // When set, the backend fans this update out to `order:{orderId}`
+        // so the customer's live-tracking screen sees the same point.
+        orderId: activeOrderIdRef.current ?? undefined,
       });
       lastSentRef.current = { ts: nowMs, lat: next.latitude, lng: next.longitude };
     }
@@ -80,15 +98,14 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
 
     setIsTracking(true);
-    const sub = await Location.watchPositionAsync(
+    subscriptionRef.current = await Location.watchPositionAsync(
       {
-        accuracy: Location.Accuracy.High,
-        distanceInterval: STREAM_DISTANCE_M,
-        timeInterval: STREAM_THROTTLE_MS,
+        accuracy: Location.Accuracy.Balanced,
+        timeInterval: 5000,
+        distanceInterval: 10,
       },
-      onPosition,
+      onPosition
     );
-    subscriptionRef.current = sub;
   }, [onPosition]);
 
   const stopTracking = useCallback(async () => {
@@ -96,19 +113,37 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       subscriptionRef.current.remove();
       subscriptionRef.current = null;
     }
-    lastSentRef.current = null;
     setIsTracking(false);
   }, []);
 
   useEffect(() => {
     return () => {
-      if (subscriptionRef.current) subscriptionRef.current.remove();
+      if (subscriptionRef.current) {
+        subscriptionRef.current.remove();
+      }
     };
   }, []);
 
   return (
-    <LocationContext.Provider value={{ location, errorMsg, isTracking, startTracking, stopTracking }}>
+    <LocationContext.Provider
+      value={{
+        location,
+        errorMsg,
+        isTracking,
+        startTracking,
+        stopTracking,
+        setActiveOrderId,
+      }}
+    >
       {children}
     </LocationContext.Provider>
   );
+};
+
+export const useLocation = () => {
+  const context = React.useContext(LocationContext);
+  if (context === undefined) {
+    throw new Error('useLocation must be used within a LocationProvider');
+  }
+  return context;
 };

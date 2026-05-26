@@ -92,7 +92,7 @@ export default function PrivacyPolicy() {
                 <Text style={[styles.updateText, { color: textColor }]}>{t('privacy.last_updated')}</Text>
              </BlurView>
              <Text style={[styles.summaryText, { color: subtextColor }]}>
-                Your privacy is paramount. This policy outlines how we handle, protect, and utilize your operational data on the Cravix network.
+                Your privacy is paramount. This policy outlines how we handle, protect, and utilize your operational data on the Dendo network.
              </Text>
           </Animated.View>
 

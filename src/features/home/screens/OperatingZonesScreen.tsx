@@ -35,7 +35,7 @@ export default function OperatingZonesScreen() {
   const { t } = useTranslation();
   const { location } = useLocation();
   const { darkMode } = useSettings();
-  const mapRef = React.useRef<MapView>(null);
+  const mapRef = React.useRef<any>(null);
   const scrollRef = useRef<ScrollView>(null);
   const [isChanging, setIsChanging] = React.useState(false);
   const [zones, setZones] = useState<OperatingZone[]>([]);

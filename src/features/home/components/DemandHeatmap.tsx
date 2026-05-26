@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, forwardRef, useImperativeHandle } from 'react';
-import { View, StyleSheet, Dimensions } from 'react-native';
+import { View, StyleSheet, Dimensions, ActivityIndicator } from 'react-native';
 import { MapView, Circle, PROVIDER_GOOGLE } from '@/shared/components/map/MapView';
 import * as Location from 'expo-location';
 import { useLocation } from '@/features/map/hooks/useLocation';
@@ -14,7 +14,7 @@ export interface DemandHeatmapRef {
 export const DemandHeatmap = forwardRef<DemandHeatmapRef, { isFullScreen?: boolean }>(
   ({ isFullScreen = false }, ref) => {
     const { location } = useLocation();
-    const { demandPoints } = useDemandData();
+    const { demandPoints, loading } = useDemandData();
     const mapRef = useRef<MapView>(null);
 
     const locateUser = async () => {
@@ -84,28 +84,33 @@ export const DemandHeatmap = forwardRef<DemandHeatmapRef, { isFullScreen?: boole
               <KeyedFragment key={point.id}>
                 <Circle
                   center={{ latitude: point.latitude, longitude: point.longitude }}
-                  radius={400}
-                  fillColor={point.weight > 0.7 
-                    ? 'rgba(239, 68, 68, 0.15)' 
-                    : point.weight > 0.4 
-                    ? 'rgba(245, 158, 11, 0.15)' 
-                    : 'rgba(16, 185, 129, 0.1)'}
-                  strokeColor="transparent"
-                />
-                <Circle
-                  center={{ latitude: point.latitude, longitude: point.longitude }}
-                  radius={150}
+                  radius={1200}
                   fillColor={point.weight > 0.7 
                     ? 'rgba(239, 68, 68, 0.4)' 
                     : point.weight > 0.4 
                     ? 'rgba(245, 158, 11, 0.4)' 
-                    : 'rgba(16, 185, 129, 0.4)'}
+                    : 'rgba(16, 185, 129, 0.3)'}
+                  strokeColor="transparent"
+                />
+                <Circle
+                  center={{ latitude: point.latitude, longitude: point.longitude }}
+                  radius={600}
+                  fillColor={point.weight > 0.7 
+                    ? 'rgba(239, 68, 68, 0.8)' 
+                    : point.weight > 0.4 
+                    ? 'rgba(245, 158, 11, 0.8)' 
+                    : 'rgba(16, 185, 129, 0.8)'}
                   strokeColor="transparent"
                 />
               </KeyedFragment>
             );
           })}
         </MapView>
+        {loading && demandPoints.length === 0 && (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="small" color="#1800ad" />
+          </View>
+        )}
       </View>
     );
   }
@@ -121,5 +126,11 @@ const styles = StyleSheet.create({
   },
   map: {
     ...StyleSheet.absoluteFillObject,
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
 });

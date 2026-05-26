@@ -203,7 +203,7 @@ export default function OTP() {
             <View style={styles.heroMain}>
               <View style={styles.logoBox}>
                 <Image 
-                  source={require('@/assets/images/logo.png')} 
+                  source={require('@/assets/images/logo1.png')}
                   style={styles.logo} 
                   resizeMode="contain" 
                 />
@@ -239,8 +239,8 @@ export default function OTP() {
                   {otp.map((digit, index) => (
                     <TextInput
                       key={index}
-                      ref={(ref) => {
-                        inputs.current[index] = ref;
+                      ref={(instance: any) => {
+                        inputs.current[index] = instance;
                       }}
                       style={[
                         styles.otpInput,

@@ -59,7 +59,7 @@ export const ZoneCard = ({
           </Text>
           <View style={styles.nameRow}>
             <Text style={[styles.zoneName, { color: textColor }]}>
-              {zone?.name ?? t("ops_mock.city_center")}
+              {zone?.name ?? t("home.current_sector")}
             </Text>
             <View
               style={[

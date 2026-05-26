@@ -16,6 +16,12 @@ import { orderService, type ActiveOrder, type RejectReason } from '@/services/ap
 import socketClient, { type OrderRequestPayload } from '@/services/socket/socketClient';
 import { useSocketEvent } from '@/services/socket/useSocketEvent';
 import { triggerOrderAlert, stopOrderAlert } from '@/services/notifications/orderAlert';
+import { 
+  getPendingPushOffer, 
+  clearPendingPushOffer,
+  getPendingSocketOffer,
+  clearPendingSocketOffer
+} from '@/services/notifications/pushHandler';
 import { setActiveOrderHandoff } from '@/features/orders/state/activeOrderHandoff';
 
 interface UseDeliveryRequestResult {
@@ -39,6 +45,28 @@ export function useDeliveryRequest(): UseDeliveryRequestResult {
   const [rejecting, setRejecting] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Check for pending offers (handoff from global listener or push notification) on mount
+  useEffect(() => {
+    const socketOffer = getPendingSocketOffer();
+    if (socketOffer) {
+      console.log('[useDeliveryRequest] Found pending socket offer:', socketOffer.orderId);
+      setOffer(socketOffer);
+      setSecondsLeft(socketOffer.expiresIn ?? 45);
+      clearPendingSocketOffer();
+      void triggerOrderAlert();
+      return;
+    }
+
+    const pushOffer = getPendingPushOffer();
+    if (pushOffer) {
+      console.log('[useDeliveryRequest] Found pending push offer:', pushOffer.orderId);
+      setOffer(pushOffer);
+      setSecondsLeft(pushOffer.expiresIn ?? 45);
+      clearPendingPushOffer();
+      void triggerOrderAlert();
+    }
+  }, []);
 
   // Listen for the realtime offer.  Each new offer resets the countdown
   // and fires the device alert (sound + vibration + haptic).  These cues

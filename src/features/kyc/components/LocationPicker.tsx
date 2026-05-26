@@ -37,7 +37,7 @@ const PINCODE_PREFIXES: Record<string, string[]> = {
 };
 
 const LocationPicker = memo(({ initialAddress, onAddressChange, errorPincode, errorAddress, errorCity, errorState }: LocationPickerProps) => {
-  const mapRef = useRef<MapView | null>(null);
+  const mapRef = useRef<any>(null);
   const [region, setRegion] = useState({
     latitude: 20.5937,
     longitude: 78.9629,

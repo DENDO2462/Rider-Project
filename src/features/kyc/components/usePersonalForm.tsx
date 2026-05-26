@@ -101,8 +101,12 @@ export const usePersonalForm = () => {
   }, []);
 
   const updateForm = useCallback((updates: Partial<PersonalFormState>) => {
+    // Age is a derived field (from DOB). We prevent direct updates to it
+    // so autofill or rogue onChange events cannot overwrite the calculation.
+    const { age: _ignored, ...cleanUpdates } = updates;
+
     setForm(prev => {
-      const next = { ...prev, ...updates };
+      const next = { ...prev, ...cleanUpdates };
 
       // Sanitization
       if (updates.fullName !== undefined) next.fullName = updates.fullName.replace(/[^a-zA-Z\s]/g, '');

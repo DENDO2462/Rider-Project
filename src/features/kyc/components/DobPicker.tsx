@@ -141,9 +141,9 @@ export const DobPicker: React.FC<DobPickerProps> = ({
     return Array.from({ length: max }, (_, i) => i + 1);
   }, [pendingY, pendingM]);
 
-  const dayRef = useRef<FlatList<number> | null>(null);
-  const monthRef = useRef<FlatList<number> | null>(null);
-  const yearRef = useRef<FlatList<number> | null>(null);
+  const dayRef = useRef<any>(null);
+  const monthRef = useRef<any>(null);
+  const yearRef = useRef<any>(null);
 
   const display = formatDisplay(value);
 
@@ -178,7 +178,7 @@ export const DobPicker: React.FC<DobPickerProps> = ({
     data: number[],
     selected: number,
     onSelect: (n: number) => void,
-    refObj: React.MutableRefObject<FlatList<number> | null>,
+    refObj: React.MutableRefObject<any>,
     formatter: (n: number) => string = (n) => String(n),
   ) => (
     <View style={styles.column}>

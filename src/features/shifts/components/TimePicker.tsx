@@ -52,9 +52,9 @@ export const TimePicker: React.FC<TimePickerProps> = ({
   const [pendingM, setPendingM] = useState(initial.m);
   const [pendingAP, setPendingAP] = useState(initial.ap);
 
-  const hRef = useRef<FlatList<number> | null>(null);
-  const mRef = useRef<FlatList<string> | null>(null);
-  const apRef = useRef<FlatList<string> | null>(null);
+  const hRef = useRef<any>(null);
+  const mRef = useRef<any>(null);
+  const apRef = useRef<any>(null);
 
   const onShow = () => {
     setPendingH(initial.h);
@@ -82,7 +82,7 @@ export const TimePicker: React.FC<TimePickerProps> = ({
     data: T[],
     selected: T,
     onSelect: (item: T) => void,
-    refObj: React.MutableRefObject<FlatList<T> | null>,
+    refObj: React.MutableRefObject<any>,
   ) => (
     <View style={styles.column}>
       <FlatList

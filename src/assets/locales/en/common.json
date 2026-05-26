@@ -1,6 +1,6 @@
 {
   "common": {
-    "welcome": "Welcome to Cravix",
+    "welcome": "Welcome to Dendo",
     "continue": "Continue",
     "back": "Back",
     "save": "Save",
@@ -11,6 +11,7 @@
     "success": "Success",
     "verify": "Verify",
     "resend": "Resend",
+    "years": "Years",
     "edit": "Edit",
     "delete": "Delete",
     "live": "LIVE",
@@ -57,7 +58,12 @@
     },
     "trans_batch": "5 batch deliveries",
     "trans_quick": "Quick drop-off",
-    "no_transactions": "THERE IS NO HISTORY OF TRANSACTIONS"
+    "no_transactions": "THERE IS NO HISTORY OF TRANSACTIONS",
+    "bonus_active_title": "Active Bonus",
+    "bonus_orders_today": "{{count}} orders contributing today",
+    "bonus_empty": "No bonus campaigns active right now.",
+    "today_label": "Today",
+    "completed_today": "{{count}} completed today"
   },
   "auth": {
     "login_title": "Rider Operations",
@@ -71,7 +77,7 @@
     "agree_terms": "By continuing, you agree to our Terms and Privacy Policy",
     "privacy_policy": "Privacy Policy",
     "terms_service": "Terms of Service",
-    "welcome": "WELCOME TO CRAVIX",
+    "welcome": "WELCOME TO DENDO",
     "onboarding": {
       "slide1_heading": "Zero Waiting",
       "slide1_sub": "Our high-frequency mission engine ensures you spend more time delivering and less time waiting.",
@@ -83,7 +89,7 @@
     "ready_to_deliver": "Ready to Deliver?",
     "enter_mobile": "Enter your mobile number to begin your operational session.",
     "terms_privacy": "By continuing, you agree to our Terms of Service and Privacy Policy.",
-    "footer": "CRAVIX LOGISTICS • ENTERPRISE GRADE",
+    "footer": "DENDO LOGISTICS • ENTERPRISE GRADE",
     "otp": {
       "security_check": "Security Check",
       "enter_code": "Enter Code",
@@ -256,7 +262,7 @@
     "accept": "I UNDERSTAND",
     "sections": {
       "s1_title": "1. Rider Eligibility",
-      "s1_desc": "By using Cravix Rider, you represent that you are at least 18 years old, possess a valid driving license, and have all required insurance and vehicle permits as per local regulations.",
+      "s1_desc": "By using Dendo Rider, you represent that you are at least 18 years old, possess a valid driving license, and have all required insurance and vehicle permits as per local regulations.",
       "s2_title": "2. Mission Performance",
       "s2_desc": "Riders are independent contractors. You agree to complete accepted missions with reasonable care and speed. Continuous dismissal of accepted orders may result in temporary account suspension.",
       "s3_title": "3. Payout Terms",
@@ -285,7 +291,7 @@
     "operational_pause": "Operational Pause",
     "pause_sub": "Go online to start receiving mission pings in your current sector.",
     "scanning": "Scanning Signal...",
-    "scanning_sub": "Awaiting next high-priority delivery mission from Cravix Hub.",
+    "scanning_sub": "Awaiting next high-priority delivery mission from Dendo Hub.",
     "detected_missions": "DETECTED MISSIONS",
     "ignore": "IGNORE",
     "accept_mission": "ACCEPT MISSION",
@@ -313,7 +319,7 @@
     "active_schedule": "ACTIVE SCHEDULE",
     "update_planner": "UPDATE PLANNER",
     "projection_sub": "Based on active presets",
-    "version_info": "Cravix Logistics • V {{version}}",
+    "version_info": "Dendo Logistics • V {{version}}",
     "success_title": "Planner Updated!",
     "success_sub": "Your operational presets have been saved. You'll receive mission pings based on your updated schedule.",
     "return_btn": "Return to Shifts"
@@ -335,16 +341,17 @@
     "emergency_contacts": "Emergency Contacts",
     "support": "Rider Support",
     "app_guide": "App Guide",
-    "about": "About Cravix",
+    "about": "About Dendo",
     "payout_config": "Payout Configuration",
     "logout_confirm_title": "Exit Operations?",
     "logout_confirm_sub": "Are you sure you wish to log out?",
     "browse_missions": "BROWSE PAST MISSIONS",
     "earned_7_days": "earned in last 7 days",
-    "explore_pro": "Explore all Cravix Pro benefits",
+    "explore_pro": "Explore all Dendo Pro benefits",
     "active": "ACTIVE",
-    "version_tag": "Cravix Rider • Build {{version}} Enterprise",
-    "about_alert_title": "Cravix Rider",
+    "quick_access": "Quick Access",
+    "version_tag": "Dendo Rider • Build {{version}} Enterprise",
+    "about_alert_title": "Dendo Rider",
     "about_alert_msg": "Version {{version}}\nProviding a premium experience for our delivery partners.",
     "photo_permission_title": "Permission Denied",
     "photo_permission_msg": "We need camera access to capture your profile photo.",
@@ -357,7 +364,12 @@
     "distance": "Distance",
     "min": "{{count}} min",
     "km": "{{count}} km",
-    "arrived": "ARRIVED AT DESTINATION"
+    "arrived": "ARRIVED AT DESTINATION",
+    "delivery_otp_title": "Verify Delivery",
+    "delivery_otp_msg": "Ask the customer for the 4-digit code",
+    "invalid_otp_title": "Incorrect Code",
+    "invalid_otp_msg": "Please check the code and try again",
+    "otp_failed": "Verification Failed"
   },
   "heatmap": {
     "title": "Live Demand",
@@ -368,14 +380,14 @@
     "title": "Privacy Policy",
     "last_updated": "Last Updated: April 2026",
     "section1_title": "1. Data Collection",
-    "section1_content": "Cravix Rider collects personal information including but not limited to your name, contact details, KYC documents, and real-time location data to ensure accurate order matching and mission safety.",
+    "section1_content": "Dendo Rider collects personal information including but not limited to your name, contact details, KYC documents, and real-time location data to ensure accurate order matching and mission safety.",
     "section2_title": "2. Location Tracking",
     "section2_content": "While the app is on duty (Online), we track your location in the background. This is mandatory for delivery logistics and to provide you with high-demand heatmap data.",
     "section3_title": "3. Data Security",
     "section3_content": "All sensitive documents, including Aadhaar and Bank details, are encrypted using industry-standard protocols. We do not share your private documents with third parties without legal mandate.",
     "section4_title": "4. Your Rights",
     "section4_content": "You have the right to access your data, request corrections, or deactivate your account at any time via the Support Hub.",
-    "footer": "For any privacy concerns, contact our Data Protection Officer at privacy@cravix.com"
+    "footer": "For any privacy concerns, contact our Data Protection Officer at privacy@dendo.com"
   },
   "withdraw": {
     "title": "CASH IN HAND",
@@ -451,6 +463,14 @@
     "title": "Notifications",
     "clear_all": "Clear All",
     "recent_updates": "Recent Updates",
+    "relative_time": {
+      "just_now": "Just Now",
+      "mins_ago": "{{count}} mins ago",
+      "hour_ago": "1 hour ago",
+      "hours_ago": "{{count}} hours ago",
+      "yesterday": "Yesterday",
+      "days_ago": "{{count}} days ago"
+    },
     "empty_title": "All caught up!",
     "empty_sub": "When you get notifications, they'll show up here.",
     "back_to_dashboard": "Back to Dashboard",
@@ -459,20 +479,6 @@
       "earnings": "EARNINGS",
       "system": "SYSTEM",
       "safety": "SAFETY"
-    },
-    "mock": {
-      "m1_title": "Mission Received",
-      "m1_msg": "New mission available: Delivery from \"The Gourmet Kitchen\" to Sector 5. Earn ₹85.00 + ₹20.00 bonus.",
-      "m2_title": "Mission Missed",
-      "m2_msg": "You missed a delivery request from \"Cafe Coffee Day\". Maintain a high acceptance rate for better incentives.",
-      "m3_title": "Daily Goal Reached!",
-      "m3_msg": "Fantastic! You've reached your daily target of ₹2,500. Keep up the great work!",
-      "m4_title": "New Mission Detected!",
-      "m4_msg": "A priority mission is available at Urban Bites. Head there now to earn extra incentives.",
-      "m5_title": "Safety Guidelines Updated",
-      "m5_msg": "We've updated our safety protocols for monsoon season. Please review the new guidelines.",
-      "m6_title": "Shift Logged Successfully",
-      "m6_msg": "Your shift for Oct 21st has been processed. Total earnings: ₹1,840.20"
     }
   },
   "guide": {
@@ -543,7 +549,7 @@
     "expert_tip_title": "Expert Performance Tip",
     "expert_tip_desc": "Keep your phone volume up and the app in the foreground to catch high-surge missions instantly!",
     "return_dashboard": "RETURN TO DASHBOARD",
-    "footer_note": "YOUR PERFORMANCE MATTERS • CRAVIX RIDER {{version}}"
+    "footer_note": "YOUR PERFORMANCE MATTERS • DENDO RIDER {{version}}"
   },
   "instructions": {
     "title": "Rider Guide",
@@ -660,12 +666,6 @@
     "change_success_msg": "Your operational zone has been successfully updated to your current location.",
     "protocol_active": "Active Protocol: Priority Access"
   },
-  "ops_mock": {
-    "city_center": "CENTRAL BUSINESS DISTRICT",
-    "pickup_point": "Sector 4 Hub",
-    "delivery_point": "Highland Residencies",
-    "fast_settlement": "FAST SETTLEMENT"
-  },
   "earnings": {
     "financial_center": "FINANCIAL CENTER",
     "available_settlement": "AVAILABLE FOR SETTLEMENT",
@@ -695,6 +695,6 @@
     "incentive_bonus": "Incentive Bonus",
     "deduction": "Deduction",
     "adjustment": "Adjustment",
-    "version_info": "Cravix Logistics • V {{version}}"
+    "version_info": "Dendo Logistics • V {{version}}"
   }
 }

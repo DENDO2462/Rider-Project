@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { riderService } from '@/services/api/features/rider';
 import { walletService } from '@/services/api/features/wallet';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 export interface BankData {
   type: 'bank' | 'upi';
@@ -168,6 +169,12 @@ export const UserProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   useEffect(() => {
+    if (isOnline) {
+      activateKeepAwakeAsync().catch(() => {});
+    } else {
+      deactivateKeepAwake();
+    }
+    
     let interval: any;
     if (isOnline) {
       interval = setInterval(() => {

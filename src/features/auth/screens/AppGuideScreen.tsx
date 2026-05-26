@@ -147,7 +147,7 @@ export default function AppGuide() {
                    <Ionicons name="close" size={24} color="#FFF" />
                 </TouchableOpacity>
              </View>
-             <Text style={styles.heroSub}>Master the Cravix infrastructure with interactive modules.</Text>
+             <Text style={styles.heroSub}>Master the Dendo infrastructure with interactive modules.</Text>
           </SafeAreaView>
         </View>
 
@@ -200,7 +200,7 @@ export default function AppGuide() {
 
           <View style={styles.bottomSpace}>
             <Text style={[styles.systemNote, { color: subtextColor }]}>
-              CRAVIX RIDER SYSTEM • SECURE ACCESS
+              DENDO RIDER SYSTEM • SECURE ACCESS
             </Text>
           </View>
         </View>
@@ -228,6 +228,8 @@ const styles = StyleSheet.create({
   heroBg: {
     height: vs(280),
     overflow: "hidden",
+    borderBottomLeftRadius: 45,
+    borderBottomRightRadius: 45,
   },
   blob1: {
     position: "absolute",

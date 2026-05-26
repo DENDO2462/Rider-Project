@@ -27,6 +27,7 @@ import Animated, {
   withTiming,
   Easing
 } from 'react-native-reanimated';
+import { supportService } from '@/services/api/features/support';
 
 const { width } = Dimensions.get('window');
 const PRIMARY_BLUE = '#1800ad';
@@ -90,7 +91,6 @@ export default function DigitalDocuments() {
 
     const loadData = async () => {
       try {
-        const { supportService } = await import('@/services/api/features/support');
         const docs = await supportService.listDocuments();
         const aadhaar = docs.find((d) => d.type === 'aadhaar');
         const insurance = docs.find((d) => d.type === 'insurance');
@@ -112,7 +112,7 @@ export default function DigitalDocuments() {
       } catch (e) {
         if (__DEV__) console.warn('Documents load failed:', (e as Error).message);
       } finally {
-        setTimeout(() => setLoading(false), 400);
+        setLoading(false);
       }
     };
     loadData();
@@ -122,7 +122,7 @@ export default function DigitalDocuments() {
     transform: [{ translateX: shimmerPos.value }],
   }));
 
-  const PremiumDocCard = ({ label, image, icon, subtitle }: { label: string, image: string | null, icon: any, subtitle: string }) => (
+  const PremiumDocCard = React.memo(({ label, image, icon, subtitle }: { label: string, image: string | null, icon: any, subtitle: string }) => (
     <View style={styles.docWrapper}>
       <View style={styles.docLabelRow}>
          <Text style={[styles.docLabelTitle, { color: textColor }]}>{label}</Text>
@@ -155,7 +155,7 @@ export default function DigitalDocuments() {
         )}
       </TouchableOpacity>
     </View>
-  );
+  ));
 
   if (loading) {
     return (
@@ -187,8 +187,11 @@ export default function DigitalDocuments() {
                <Text style={styles.headerSub}>DIGITAL VAULT</Text>
                <Text style={styles.headerTitle}>Compliance Hub</Text>
             </View>
-            <TouchableOpacity style={styles.helpBtn}>
-               <Ionicons name="help-circle-outline" size={24} color="#FFF" />
+            <TouchableOpacity style={styles.helpBtn} onPress={() => router.push('/help-center')}>
+               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <Text style={{ color: '#FFF', fontSize: 12, fontWeight: '700', opacity: 0.8 }}>Support</Text>
+                  <Ionicons name="help-circle-outline" size={22} color="#FFF" />
+               </View>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -215,7 +218,7 @@ export default function DigitalDocuments() {
                    </View>
                    <Text style={[styles.headingText, { color: subtextColor }]}>GOVERNMENT IDENTITY</Text>
                 </View>
-                <TouchableOpacity onPress={() => router.push('/kyc/aadhaar')}>
+                <TouchableOpacity onPress={() => router.push('/kyc/document-verification?step=aadhaar')}>
                    <Text style={styles.manageText}>MANAGE</Text>
                 </TouchableOpacity>
              </View>
@@ -229,8 +232,8 @@ export default function DigitalDocuments() {
              </View>
 
              <View style={styles.docGrid} ref={refs.aadhaar} onLayout={onLayoutTarget('aadhaar')} collapsable={false}>
-                <PremiumDocCard label="Front Side" image={aadhaarFront} icon="id-card-outline" subtitle="Aadhaar Card" />
-                <PremiumDocCard label="Back Side" image={aadhaarBack} icon="id-card-outline" subtitle="Aadhaar Card" />
+                <PremiumDocCard label="Aadhaar Front" image={aadhaarFront} icon="id-card-outline" subtitle="Govt. Identity" />
+                <PremiumDocCard label="Aadhaar Back" image={aadhaarBack} icon="id-card-outline" subtitle="Govt. Identity" />
              </View>
           </Animated.View>
 
@@ -247,9 +250,9 @@ export default function DigitalDocuments() {
                    <View style={[styles.headingIcon, { backgroundColor: 'rgba(16, 185, 129, 0.1)' }]}>
                       <MaterialCommunityIcons name="shield-check" size={20} color="#10B981" />
                    </View>
-                   <Text style={[styles.headingText, { color: subtextColor }]}>PROTECTION & SAFETY</Text>
+                   <Text style={[styles.headingText, { color: subtextColor }]}>INSURANCE POLICY (OPTIONAL)</Text>
                 </View>
-                <TouchableOpacity onPress={() => router.push('/kyc/insurance')}>
+                <TouchableOpacity onPress={() => router.push('/kyc/document-verification?step=insurance')}>
                    <Text style={[styles.manageText, { color: '#10B981' }]}>RENEW</Text>
                 </TouchableOpacity>
              </View>
@@ -285,7 +288,7 @@ const styles = StyleSheet.create({
   decorCircle: { position: 'absolute', top: -60, right: -60, width: 220, height: 220, borderRadius: 110, backgroundColor: '#3B82F6', opacity: 0.1 },
   decorGrid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, opacity: 0.05 },
   headerContent: { paddingHorizontal: 25 },
-  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 15 },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 20, marginTop: 10 },
   backBtn: { width: 44, height: 44, borderRadius: 12, backgroundColor: 'rgba(255,255,255,0.08)', justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.1)' },
   headerTitleContainer: { alignItems: 'center' },
   headerSub: { fontSize: 10, fontWeight: '900', color: 'rgba(255,255,255,0.5)', letterSpacing: 2 },
@@ -320,4 +323,6 @@ const styles = StyleSheet.create({
   emptyDocText: { fontSize: 10, fontWeight: '800' },
   secureFooter: { marginTop: 15, paddingHorizontal: 20, alignItems: 'center', gap: 8 },
   secureText: { fontSize: 11, fontWeight: '700', textAlign: 'center', opacity: 0.5 },
+  identityNote: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 20, padding: 12, backgroundColor: 'rgba(24, 0, 173, 0.04)', borderRadius: 12 },
+  identityNoteText: { fontSize: 10, fontWeight: '700', flex: 1, lineHeight: 14 },
 });

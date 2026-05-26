@@ -11,6 +11,7 @@ import { useFocusEffect } from 'expo-router';
 
 import { useAuthStore } from '@/features/auth/state/authStore';
 import { kycService, type KycStatus, type KycStep } from '@/services/api/features/kyc';
+import { useSocketEvent } from '@/services/socket/useSocketEvent';
 
 export interface UseKycStatusResult {
   /** Spec-shaped DTO (null until first load completes). */
@@ -62,6 +63,29 @@ export function useKycStatus(): UseKycStatusResult {
     }, [refresh]),
   );
 
+  // Realtime — when the admin approves / rejects / requests-reupload via the
+  // admin console, the realtime gateway pushes a typed event to this rider's
+  // `driver:{id}` room. We refetch the status so the KYC screens immediately
+  // reflect the new state without the rider having to pull-to-refresh.
+  useSocketEvent(
+    'driver:kyc_approved',
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+  useSocketEvent(
+    'driver:kyc_rejected',
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+  useSocketEvent(
+    'driver:reupload_requested',
+    useCallback(() => {
+      void refresh();
+    }, [refresh]),
+  );
+
   const isComplete = useCallback(
     (step: KycStep) => status?.completedSteps.includes(step) ?? false,
     [status],
@@ -80,12 +104,15 @@ export function useKycStatus(): UseKycStatusResult {
       : status?.subCategory === 'disabled'
       ? isComplete('disabled')
       : false);
-  const isEmergencyDone = true; // emergency contact captured separately; not part of KYC steps
-
-  const totalSteps = 4;
-  const completedSteps = [isPersonalDone, isDocsDone, isCategoryDone, isEmergencyDone].filter(Boolean).length;
-  const progressPercent = status?.progressPercent ?? Math.round((completedSteps / totalSteps) * 100);
-  const isAllDone = completedSteps === totalSteps;
+  
+  // Emergency info is collected within the Personal flow in the current UX.
+  const isEmergencyDone = isPersonalDone;
+  
+  const isVerified = status?.status === 'verified';
+  const isUnderReview = status?.status === 'under_review';
+  const progressPercent = status?.progressPercent ?? 0;
+  const isAllDone = isVerified;
+  const categoryType = status?.subCategory ?? '';
 
   return {
     status,
@@ -93,8 +120,8 @@ export function useKycStatus(): UseKycStatusResult {
     error,
     refresh,
     isComplete,
-    isVerified: status?.status === 'verified',
-    isUnderReview: status?.status === 'under_review',
+    isVerified,
+    isUnderReview,
     isPersonalDone,
     isDocsDone,
     isCategoryDone,
@@ -102,6 +129,6 @@ export function useKycStatus(): UseKycStatusResult {
     progressPercent,
     isAllDone,
     checkStatus: refresh,
-    categoryType: status?.subCategory ?? '',
+    categoryType,
   };
 }

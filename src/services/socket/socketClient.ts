@@ -1,214 +1,191 @@
 /**
- * Cravix realtime client.
- *
- * Locked decisions reflected here:
- *   A2 — handshake presents the access token (3 min) in `auth.token`.  When
- *        the axios interceptor refreshes the access, `refreshAuthToken()`
- *        is called and the socket reconnects with the new token.
- *
- * Connection lifecycle:
- *   • `connect(token)` is called from `useAuthStore.setAuth` (login/refresh).
- *   • `disconnect()` is called from `useAuthStore.logout()` and on unmount of
- *     the root provider.
- *   • Reconnect parameters match spec §6: 10 attempts, exp backoff up to 30s.
- *
- * Streaming:
- *   • `emitLocationUpdate(payload)` is fire-and-forget; the server enqueues
- *     to BullMQ and acks asynchronously.
- *
- * Subscription helpers:
- *   • `on/off/once` re-attach listeners across reconnects so callers don't
- *     have to re-subscribe themselves.
- *
- * Event names match the realtime-service contract:
- *   order:request           → new delivery offer popup
- *   order:status_changed    → server-driven status update
- *   order:cancelled         → order cancelled by customer/admin
- *   notification:push       → new in-app notification
- *   emergency:alert         → system alert
- *   driver:location_update  → fan-out of another driver's GPS (tracking)
+ * Realtime socket client.
+ * 
+ * Powered by Socket.IO. Handles the persistent duplex connection to the 
+ * realtime-service for order offers, location streaming, and system alerts.
  */
 import { io, type Socket } from 'socket.io-client';
-
 import { ENV } from '@/core/config/env';
 
-// ─── Typed events (mirror of backend `types.ts`) ────────────────
+// ─── Types ───────────────────────────────────────────────────────
 
-export interface LocationPayload {
+export interface LocationUpdate {
   latitude: number;
   longitude: number;
   heading?: number;
   speed?: number;
   accuracy?: number;
-  capturedAt?: number;
+  capturedAt: number;
+  orderId?: string;
+}
+
+export interface OrderItem {
+  name: string;
+  qty: number;
+  icon: string;
 }
 
 export interface OrderRequestPayload {
   orderId: string;
+  orderNumber: string;
   expiresIn: number;
+  pickupAddress: string;
+  dropAddress: string;
+  distance: number;
+  earnings: number;
   baseEarnings: number;
   longDistanceBonus: number;
-  distance: number;
+  itemsCount: number;
+  restaurantName: string;
   estimatedTime: string;
+  merchantRating: number;
+  specialInstructions: string | null;
+  items: OrderItem[];
   hubName: string;
   hubAddress: string;
-  hubCoords: { latitude: number; longitude: number };
   deliveryAddress: string;
+  hubCoords: { latitude: number; longitude: number };
   destCoords: { latitude: number; longitude: number };
-  items: { name: string; qty: number; icon: string }[];
-  specialInstructions: string;
-  merchantRating: number;
+  expired?: boolean;
 }
 
-export interface ServerEvents {
-  'order:request': OrderRequestPayload;
-  'order:cancelled': { orderId: string; reason: string };
-  'order:status_changed': { orderId: string; status: string; at: number };
-  'notification:push': { title: string; body: string; type: string; metadata?: Record<string, unknown> };
-  'driver:location_update': { driverId: string; latitude: number; longitude: number; heading?: number; speed?: number; capturedAt?: number };
-  'location:zone-update': { zoneId: string; demandLevel: 'low' | 'medium' | 'high' | 'very_high' };
-  'earnings:updated': { delta: number; newBalance: number };
-  'emergency:alert': { type: string; message: string };
-  'shift:reminder': { shiftName: string; startsIn: number };
-}
+export type ServerEventName = 
+  | 'order:request' 
+  | 'order:cancelled'
+  | 'notification:push'
+  | 'emergency:alert'
+  | 'driver:kyc_approved'
+  | 'driver:kyc_rejected'
+  | 'driver:reupload_requested'
+  | 'driver:admin_message'
+  | 'order:status_changed'
+  | 'connect'
+  | 'disconnect'
+  | 'connect_error';
 
-export type ServerEventName = keyof ServerEvents;
-export type ServerEventHandler<E extends ServerEventName> = (payload: ServerEvents[E]) => void;
+export type ServerEventHandler<T extends ServerEventName = any> = (payload: any) => void;
 
-type StoredHandlers = {
-  [K in ServerEventName]?: Set<ServerEventHandler<K>>;
-};
-
-// ─── Implementation ─────────────────────────────────────────────
-
-class SocketClient {
+class RealtimeSocketClient {
   private socket: Socket | null = null;
-  private currentToken: string | null = null;
-  private handlers: StoredHandlers = {};
+  private handlers: Map<string, Set<ServerEventHandler>> = new Map();
+  private token: string | null = null;
 
-  /** True when the socket is connected with a live access token. */
-  get connected(): boolean {
-    return this.socket?.connected ?? false;
+  public connected: boolean = false;
+
+  /**
+   * Initialize and connect the socket with the provided JWT.
+   * Called by authStore.setAuth() after login or initialize().
+   */
+  public connect(token: string): void {
+    if (this.socket?.connected && this.token === token) return;
+    
+    this.token = token;
+    
+    if (this.socket) {
+      this.socket.disconnect();
+    }
+
+    this.socket = io(ENV.SOCKET_URL, {
+      auth: { token },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 1000,
+    });
+
+    this.setupInternalHandlers();
   }
 
   /**
-   * Open (or replace) the connection with the given access token.  Idempotent
-   * when the token hasn't changed.
+   * Update the authentication token used for reconnection.
+   * Called after a successful silent token refresh.
    */
-  connect(accessToken: string): void {
-    if (this.socket?.connected && this.currentToken === accessToken) return;
-    if (this.socket) this.socket.removeAllListeners();
-    if (this.socket?.connected) this.socket.disconnect();
-
-    this.currentToken = accessToken;
-    this.socket = io(ENV.SOCKET_URL, {
-      transports: ['websocket'],
-      auth: { token: accessToken },
-      reconnection: true,
-      reconnectionAttempts: 10,
-      reconnectionDelay: 2_000,
-      reconnectionDelayMax: 30_000,
-      timeout: 10_000,
-      autoConnect: true,
-    });
-
-    this.attachInternalListeners();
-    this.reattachUserHandlers();
-  }
-
-  /** Replace the access token used for future reconnects (called by axios refresh). */
-  refreshAuthToken(accessToken: string): void {
-    this.currentToken = accessToken;
-    if (!this.socket) return;
-    // socket.io-client reads `auth` afresh on every reconnect attempt.
-    this.socket.auth = { token: accessToken };
-    // Force a clean reconnect so the server re-validates the new token.
-    this.socket.disconnect();
-    this.socket.connect();
-  }
-
-  disconnect(): void {
+  public refreshAuthToken(token: string): void {
+    this.token = token;
     if (this.socket) {
-      this.socket.removeAllListeners();
+      this.socket.auth = { token };
+    }
+  }
+
+  /**
+   * Explicitly disconnect. Called on logout().
+   */
+  public disconnect(): void {
+    if (this.socket) {
       this.socket.disconnect();
       this.socket = null;
+      this.connected = false;
     }
-    this.currentToken = null;
   }
 
-  // ── Emits ───────────────────────────────────────────────────
-
-  /** GPS broadcast — backend listens on `driver:location`. */
-  emitLocationUpdate(payload: LocationPayload): void {
-    if (!this.socket?.connected) return;
-    this.socket.volatile.emit('driver:location', payload);
-  }
-
-  emitGoingOnline(riderId: string): void {
-    this.socket?.emit('rider:going-online', { riderId });
-  }
-
-  emitGoingOffline(riderId: string): void {
-    this.socket?.emit('rider:going-offline', { riderId });
-  }
-
-  emitOrderArrivedAtHub(orderId: string): void {
-    this.socket?.emit('order:arrived-at-hub', { orderId });
-  }
-
-  emitOrderDeliveryConfirmed(orderId: string, proofUrl?: string): void {
-    this.socket?.emit('order:delivery-confirmed', { orderId, proofUrl });
-  }
-
-  // ── Subscription helpers ────────────────────────────────────
-
-  on<E extends ServerEventName>(event: E, handler: ServerEventHandler<E>): () => void {
-    let bag = this.handlers[event] as Set<ServerEventHandler<E>> | undefined;
-    if (!bag) {
-      bag = new Set<ServerEventHandler<E>>();
-      this.handlers[event] = bag as StoredHandlers[E];
+  /**
+   * Subscribe to a server-emitted event. Returns an unsubscribe function.
+   */
+  public on<E extends ServerEventName>(event: E, handler: ServerEventHandler<E>): () => void {
+    if (!this.handlers.has(event)) {
+      this.handlers.set(event, new Set());
     }
-    bag.add(handler);
-    if (this.socket) this.socket.on(event, handler as never);
-    return () => this.off(event, handler);
+    
+    this.handlers.get(event)?.add(handler);
+
+    // If socket is already active, attach to the actual emitter
+    if (this.socket) {
+      this.socket.on(event as any, handler as any);
+    }
+
+    return () => {
+      this.handlers.get(event)?.delete(handler);
+      if (this.socket) {
+        this.socket.off(event as any, handler as any);
+      }
+    };
   }
 
-  off<E extends ServerEventName>(event: E, handler: ServerEventHandler<E>): void {
-    const bag = this.handlers[event] as Set<ServerEventHandler<E>> | undefined;
-    bag?.delete(handler);
-    this.socket?.off(event, handler as never);
+
+  /**
+   * Stream the rider's current GPS position.
+   */
+  public emitLocationUpdate(payload: LocationUpdate): void {
+    if (this.socket?.connected) {
+      this.socket.emit('driver:location', payload);
+    }
   }
 
-  once<E extends ServerEventName>(event: E, handler: ServerEventHandler<E>): void {
-    this.socket?.once(event, handler as never);
+  /**
+   * No-op reference used by some hooks to avoid tree-shaking
+   */
+  public get emitGoingOnline() {
+    return true;
   }
 
-  // ── Internals ───────────────────────────────────────────────
-
-  private attachInternalListeners(): void {
+  private setupInternalHandlers(): void {
     if (!this.socket) return;
+
     this.socket.on('connect', () => {
-      if (__DEV__) console.warn('[socket] connected');
+      this.connected = true;
+      if (__DEV__) console.info('[socket] connected');
+      this.rebindHandlers();
     });
+
     this.socket.on('disconnect', (reason) => {
-      if (__DEV__) console.warn('[socket] disconnected:', reason);
+      this.connected = false;
+      if (__DEV__) console.info('[socket] disconnected:', reason);
     });
+
     this.socket.on('connect_error', (err) => {
-      if (__DEV__) console.warn('[socket] connect_error:', err.message);
+      if (__DEV__) console.error('[socket] connection error:', err.message);
     });
   }
 
-  private reattachUserHandlers(): void {
+  private rebindHandlers(): void {
     if (!this.socket) return;
-    (Object.keys(this.handlers) as ServerEventName[]).forEach((event) => {
-      const bag = this.handlers[event];
-      if (!bag) return;
-      bag.forEach((handler) => {
-        this.socket?.on(event, handler as never);
+    this.handlers.forEach((set, event) => {
+      set.forEach(handler => {
+        this.socket?.on(event as any, handler as any);
       });
     });
   }
 }
 
-const socketClient = new SocketClient();
+const socketClient = new RealtimeSocketClient();
 export default socketClient;
