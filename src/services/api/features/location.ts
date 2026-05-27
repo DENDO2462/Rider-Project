@@ -1,17 +1,9 @@
 /**
- * Location service.
- *
- * Driver-service does NOT expose /api/v1/location/*. Reverse geocoding is
- * handled with `expo-location` (free, on-device). Operating zones and the
- * heatmap return empty arrays so screens render an empty state instead of
- * crashing — when the customer-app or admin endpoints become available
- * behind nginx, swap these in.
- *
- * The exported surface matches the previous version so screens/hooks don't
- * need updates.
+ * Location service — DUMMY MODE.
+ * Operating zones and heatmap return Bengaluru fixture data.
+ * Reverse geocoding still uses expo-location (on-device, free).
  */
 import * as ExpoLocation from 'expo-location';
-import apiClient from '../client';
 
 export const LOCATION_ENDPOINTS = {
   OPERATING_ZONES: '/api/driver/location/operating-zones',
@@ -49,10 +41,71 @@ const EMPTY_GEOCODE: Geocode = {
   pincode: null,
 };
 
-interface Envelope<T> {
-  success: true;
-  data: T;
-}
+const DUMMY_ZONES: OperatingZone[] = [
+  {
+    id: 'zone-01',
+    name: 'Koramangala',
+    city: 'bengaluru',
+    demandLevel: 'very_high',
+    activeRiders: 14,
+    activeOrders: 32,
+    centerCoords: { latitude: 12.9352, longitude: 77.6245 },
+    polygon: [
+      [12.9289, 77.6172], [12.9289, 77.6318], [12.9415, 77.6318], [12.9415, 77.6172],
+    ],
+  },
+  {
+    id: 'zone-02',
+    name: 'Indiranagar',
+    city: 'bengaluru',
+    demandLevel: 'high',
+    activeRiders: 9,
+    activeOrders: 21,
+    centerCoords: { latitude: 12.9784, longitude: 77.6408 },
+    polygon: [
+      [12.9721, 77.6335], [12.9721, 77.6481], [12.9847, 77.6481], [12.9847, 77.6335],
+    ],
+  },
+  {
+    id: 'zone-03',
+    name: 'HSR Layout',
+    city: 'bengaluru',
+    demandLevel: 'medium',
+    activeRiders: 6,
+    activeOrders: 12,
+    centerCoords: { latitude: 12.9116, longitude: 77.6389 },
+    polygon: [
+      [12.9053, 77.6316], [12.9053, 77.6462], [12.9179, 77.6462], [12.9179, 77.6316],
+    ],
+  },
+  {
+    id: 'zone-04',
+    name: 'Whitefield',
+    city: 'bengaluru',
+    demandLevel: 'high',
+    activeRiders: 11,
+    activeOrders: 27,
+    centerCoords: { latitude: 12.9698, longitude: 77.7500 },
+    polygon: [
+      [12.9635, 77.7427], [12.9635, 77.7573], [12.9761, 77.7573], [12.9761, 77.7427],
+    ],
+  },
+];
+
+const DUMMY_HEATMAP: HeatmapPoint[] = [
+  { latitude: 12.9352, longitude: 77.6245, weight: 1.0 },
+  { latitude: 12.9300, longitude: 77.6200, weight: 0.85 },
+  { latitude: 12.9400, longitude: 77.6280, weight: 0.75 },
+  { latitude: 12.9784, longitude: 77.6408, weight: 0.9 },
+  { latitude: 12.9750, longitude: 77.6360, weight: 0.7 },
+  { latitude: 12.9820, longitude: 77.6450, weight: 0.65 },
+  { latitude: 12.9116, longitude: 77.6389, weight: 0.6 },
+  { latitude: 12.9080, longitude: 77.6340, weight: 0.55 },
+  { latitude: 12.9150, longitude: 77.6420, weight: 0.5 },
+  { latitude: 12.9698, longitude: 77.7500, weight: 0.8 },
+  { latitude: 12.9660, longitude: 77.7460, weight: 0.7 },
+  { latitude: 12.9730, longitude: 77.7540, weight: 0.65 },
+];
 
 export const locationService = {
   async reverseGeocode(lat: number, lng: number): Promise<Geocode> {
@@ -75,25 +128,11 @@ export const locationService = {
     return EMPTY_GEOCODE;
   },
 
-  async listOperatingZones(city = 'bengaluru'): Promise<OperatingZone[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<OperatingZone[]>>(LOCATION_ENDPOINTS.OPERATING_ZONES, {
-        params: { city },
-      });
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+  async listOperatingZones(_city = 'bengaluru'): Promise<OperatingZone[]> {
+    return DUMMY_ZONES;
   },
 
-  async getHeatmap(args: { city?: string; bounds?: string } = {}): Promise<HeatmapPoint[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<HeatmapPoint[]>>(LOCATION_ENDPOINTS.HEATMAP, {
-        params: { city: args.city ?? 'bengaluru', bounds: args.bounds },
-      });
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+  async getHeatmap(_args: { city?: string; bounds?: string } = {}): Promise<HeatmapPoint[]> {
+    return DUMMY_HEATMAP;
   },
 };

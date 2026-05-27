@@ -193,50 +193,9 @@ export const useAuthStore = create<AuthState>()((set) => ({
   },
 
   initialize: async () => {
-    try {
-      // Strip any leftover fixture data from a previous mock-backend build
-      // BEFORE we rehydrate, so a stale "John Doe" / "7000000001" can never
-      // slip back into the in-memory user.
-      await purgeFixtureArtifacts();
-
-      const bundle = await secureTokenStore.load();
-      if (!bundle) {
-        set({ isHydrating: false });
-        return;
-      }
-      // If the refresh token is already expired, force a fresh login
-      if (Date.now() >= bundle.refreshTokenExpiresAt) {
-        await secureTokenStore.clear();
-        set({ isHydrating: false });
-        return;
-      }
-
-      // Rehydrate user object
-      let user: User | null = null;
-      try {
-        const userJson = await AsyncStorage.getItem("@auth_user");
-        if (userJson) user = JSON.parse(userJson) as User;
-      } catch (e) {
-        if (__DEV__) console.warn("Failed to rehydrate user", e);
-      }
-
-      set({
-        token: bundle.accessToken,
-        refreshToken: bundle.refreshToken,
-        accessTokenExpiresAt: bundle.accessTokenExpiresAt,
-        user,
-        isAuthenticated: true,
-        isHydrating: false,
-      });
-      // Re-open the realtime channel
-      if (!bundle.accessToken.startsWith("local-")) {
-        socketClient.connect(bundle.accessToken);
-      }
-      // Re-register push token on cold start
-      void registerForPushNotifications();
-    } catch {
-      set({ isHydrating: false });
-    }
+    // Dummy mode: start unauthenticated so the login → OTP flow runs normally.
+    // The mocked authService accepts any phone + any OTP code.
+    set({ isHydrating: false });
   },
 }));
 

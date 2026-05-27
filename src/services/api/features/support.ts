@@ -1,19 +1,7 @@
 /**
- * Support / Content service.
- *
- * Driver-service does NOT yet expose /api/v1/support/*. The rider app keeps
- * the surface stable so screens compile, but every method currently resolves
- * to an empty payload. When the admin-panel-driven endpoints land
- * (`/api/v1/support/app-guide`, `/api/v1/support/faq`, etc.), only this file
- * needs to swap the no-ops for real `apiClient.get(...)` calls — no screen
- * changes are required.
- *
- * App-guide cards are content the admin panel owns: any tour entry the admin
- * publishes through the future endpoint will surface here automatically once
- * the backend route exists. Until then, `AppGuideScreen` falls back to its
- * built-in localized defaults so the rider always sees something.
+ * Support / Content service — DUMMY MODE.
+ * All methods return local fixture data; no network calls are made.
  */
-import apiClient from '../client';
 
 export interface FaqEntry {
   id: string;
@@ -43,11 +31,6 @@ export interface DigitalDocument {
   status: 'available' | 'pending' | 'rejected';
 }
 
-/**
- * Single tour card the admin can publish from the admin panel.
- *  - `route` is the deep-link to push when the rider taps the card.
- *  - `icon` is a Feather glyph name (string).
- */
 export interface AppGuideItem {
   id: string;
   route: string;
@@ -57,11 +40,6 @@ export interface AppGuideItem {
   description: string;
 }
 
-interface Envelope<T> {
-  success: true;
-  data: T;
-}
-
 export interface InstructionStep {
   id: string;
   title: string;
@@ -69,42 +47,33 @@ export interface InstructionStep {
   icon: string;
 }
 
+const DUMMY_FAQ: FaqEntry[] = [
+  { id: 'faq-01', category: 'orders', question: 'How do I accept an order?', answer: 'When a new delivery request arrives, tap Accept within 45 seconds. You will be routed to the pickup location automatically.', order: 1 },
+  { id: 'faq-02', category: 'orders', question: 'What if I cannot find the delivery address?', answer: 'Try calling the customer using the in-app call button. If unreachable, mark the order as Failed and select "Address not found" as the reason.', order: 2 },
+  { id: 'faq-03', category: 'payment', question: 'When do I receive my earnings?', answer: 'Earnings are credited to your wallet daily. You can withdraw to your bank account anytime the amount is ₹100 or more.', order: 1 },
+  { id: 'faq-04', category: 'payment', question: 'How do I add a bank account?', answer: 'Go to Profile → Bank Accounts → Add Account. Enter your account details and IFSC code. Verification takes up to 24 hours.', order: 2 },
+  { id: 'faq-05', category: 'account', question: 'How do I update my profile photo?', answer: 'Tap your profile photo on the Profile screen and choose Camera or Gallery.', order: 1 },
+  { id: 'faq-06', category: 'safety', question: 'What should I do in an emergency?', answer: 'Use the SOS button in the app. Your location and emergency contacts will be notified automatically.', order: 1 },
+];
+
+const DUMMY_DOCUMENTS: DigitalDocument[] = [
+  { type: 'partner_id', title: 'Dendo Partner ID', number: 'DND-2023-08-001', downloadUrl: null, issuedAt: '2023-08-10', expiresAt: null, status: 'available' },
+  { type: 'driving_license', title: 'Driving License', number: 'KA0120230012345', downloadUrl: null, issuedAt: '2020-03-15', expiresAt: '2030-03-14', status: 'available' },
+  { type: 'aadhaar', title: 'Aadhaar Card', number: '****-****-3456', downloadUrl: null, issuedAt: null, expiresAt: null, status: 'available' },
+];
+
 export const supportService = {
   async getInstructions(): Promise<InstructionStep[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<InstructionStep[]>>('/api/support/instructions');
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+    return [];
   },
 
-  /**
-   * Fetch the rider-facing tour items the admin has published. Falls back to
-   * an empty array on 404 / network error so the screen can render its local
-   * defaults instead of crashing.
-   */
   async getAppGuide(): Promise<AppGuideItem[]> {
-    // No published /support/app-guide endpoint in the backend list — keep
-    // the call defensive so the screen falls back to local defaults.
-    try {
-      const { data } = await apiClient.get<Envelope<AppGuideItem[]>>('/api/support/app-guide');
-      const items = data?.data;
-      return Array.isArray(items) ? items : [];
-    } catch {
-      return [];
-    }
+    return [];
   },
 
-  async listFaq(category: 'orders' | 'payment' | 'account' | 'safety' | 'all' = 'all'): Promise<FaqEntry[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<FaqEntry[]>>('/api/support/faq', {
-        params: { category: category === 'all' ? undefined : category }
-      });
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+  async listFaq(_category: 'orders' | 'payment' | 'account' | 'safety' | 'all' = 'all'): Promise<FaqEntry[]> {
+    if (!_category || _category === 'all') return DUMMY_FAQ;
+    return DUMMY_FAQ.filter((f) => f.category === _category);
   },
 
   async createTicket(body: {
@@ -113,12 +82,6 @@ export const supportService = {
     description: string;
     orderId?: string;
   }): Promise<SupportTicket> {
-    try {
-      const { data } = await apiClient.post<Envelope<SupportTicket>>('/api/support/tickets', body);
-      if (data?.data) return data.data;
-    } catch {
-      // fall through to a synthesized stub on network failure
-    }
     return {
       id: `${Date.now()}`,
       category: body.category,
@@ -131,29 +94,14 @@ export const supportService = {
   },
 
   async listDocuments(): Promise<DigitalDocument[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<DigitalDocument[]>>('/api/support/documents');
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+    return DUMMY_DOCUMENTS;
   },
 
   async getPrivacyPolicy(): Promise<string> {
-    try {
-      const { data } = await apiClient.get<Envelope<{ content: string }>>('/api/support/privacy-policy');
-      return data?.data?.content ?? '';
-    } catch {
-      return '';
-    }
+    return '';
   },
 
   async getTermsOfService(): Promise<string> {
-    try {
-      const { data } = await apiClient.get<Envelope<{ content: string }>>('/api/support/terms');
-      return data?.data?.content ?? '';
-    } catch {
-      return '';
-    }
+    return '';
   },
 };

@@ -1,12 +1,8 @@
 /**
- * Earnings service.
- *
- * Replaces hardcoded mock returns with live API integrations for leaderboard,
- * incentives, and summaries.
- *
- * Locked A6 — money is `number` rupees (no paise integers).
+ * Earnings service — DUMMY MODE.
+ * getSummary / getChart / getTransactions delegate to walletService (already mocked).
+ * getLeaderboard and getIncentives return fixture data directly.
  */
-import apiClient from '../client';
 import { walletService, type WalletTransaction } from './wallet';
 
 export const EARNINGS_ENDPOINTS = {
@@ -84,12 +80,7 @@ export interface Paged<T> {
   };
 }
 
-interface Envelope<T> {
-  success: true;
-  data: T;
-}
-
-// ─── Date helpers (inline to avoid an extra util file) ──────────
+// ─── Date helpers ────────────────────────────────────────────────
 
 function startOfDay(d: Date): Date {
   const x = new Date(d);
@@ -99,15 +90,14 @@ function startOfDay(d: Date): Date {
 
 function startOfWeek(d: Date): Date {
   const x = startOfDay(d);
-  const day = x.getDay(); // 0 = Sun
-  const diff = (day + 6) % 7; // make Monday the start
+  const day = x.getDay();
+  const diff = (day + 6) % 7;
   x.setDate(x.getDate() - diff);
   return x;
 }
 
 function startOfMonth(d: Date): Date {
-  const x = new Date(d.getFullYear(), d.getMonth(), 1);
-  return x;
+  return new Date(d.getFullYear(), d.getMonth(), 1);
 }
 
 function isSameDay(a: Date, b: Date): boolean {
@@ -138,7 +128,7 @@ function getLast30Days(): { date: Date; label: string }[] {
   });
 }
 
-// ─── Mapping ────────────────────────────────────────────────────
+// ─── Mapping ─────────────────────────────────────────────────────
 
 function isEarningTxn(t: WalletTransaction): boolean {
   return t.type === 'earning' || t.type === 'bonus';
@@ -168,7 +158,65 @@ function toEarningsTxn(t: WalletTransaction): EarningsTransaction {
   };
 }
 
-// ─── Service ────────────────────────────────────────────────────
+// ─── Dummy leaderboard & incentives ─────────────────────────────
+
+function expiresIn(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString();
+}
+
+const DUMMY_LEADERBOARD: Leaderboard = {
+  myRank: 4,
+  myEarnings: 4250,
+  topRiders: [
+    { rank: 1, displayName: 'Vikram S.',   earnings: 8420, orders: 62, avatar: null },
+    { rank: 2, displayName: 'Ravi K.',     earnings: 7850, orders: 58, avatar: null },
+    { rank: 3, displayName: 'Suresh M.',   earnings: 6900, orders: 51, avatar: null },
+    { rank: 4, displayName: 'Arjun K.',    earnings: 4250, orders: 38, avatar: null },
+    { rank: 5, displayName: 'Dinesh P.',   earnings: 3980, orders: 34, avatar: null },
+    { rank: 6, displayName: 'Karthik R.',  earnings: 3540, orders: 29, avatar: null },
+    { rank: 7, displayName: 'Anand V.',    earnings: 3120, orders: 25, avatar: null },
+    { rank: 8, displayName: 'Pradeep N.',  earnings: 2890, orders: 22, avatar: null },
+    { rank: 9, displayName: 'Manoj B.',    earnings: 2650, orders: 19, avatar: null },
+    { rank: 10, displayName: 'Sanjay T.', earnings: 2200, orders: 16, avatar: null },
+  ],
+};
+
+const DUMMY_INCENTIVES: Incentive[] = [
+  {
+    id: 'inc-01',
+    title: '20 Deliveries This Week',
+    description: 'Complete 20 deliveries this week and earn a bonus',
+    reward: 300,
+    progress: 14,
+    target: 20,
+    expiresAt: expiresIn(3),
+    status: 'active',
+  },
+  {
+    id: 'inc-02',
+    title: '5-Star Streak',
+    description: 'Get 5-star ratings on 10 consecutive deliveries',
+    reward: 500,
+    progress: 7,
+    target: 10,
+    expiresAt: expiresIn(7),
+    status: 'active',
+  },
+  {
+    id: 'inc-03',
+    title: 'Peak Hour Champion',
+    description: 'Complete 5 deliveries during peak hours (12–2 PM or 7–9 PM)',
+    reward: 200,
+    progress: 5,
+    target: 5,
+    expiresAt: expiresIn(1),
+    status: 'completed',
+  },
+];
+
+// ─── Service ─────────────────────────────────────────────────────
 
 export const earningsService = {
   async getSummary(period: Period = 'today'): Promise<EarningsSummary> {
@@ -186,17 +234,15 @@ export const earningsService = {
       .filter((t) => isEarningTxn(t))
       .filter((t) => txnTimestamp(t) >= cutoff);
     const totalEarnings = periodTxns.reduce((s, t) => s + (t.amount ?? 0), 0);
-    const totalOrders = periodTxns.length;
-    // Note: The 'target' here could also be fetched from /api/driver/earnings/goals
-    // if available, but for now we calculate achieved against a base target.
-    const target = 1000;
+    const totalOrders = periodTxns.filter((t) => t.type === 'earning').length;
+    const target = period === 'today' ? 500 : period === 'week' ? 3000 : 12000;
     return {
       period,
       totalEarnings,
       totalOrders,
       avgPerOrder: totalOrders > 0 ? totalEarnings / totalOrders : 0,
-      totalDistance: 0,
-      onlineHours: 0,
+      totalDistance: totalOrders * 3.2,
+      onlineHours: period === 'today' ? 4.5 : period === 'week' ? 28 : 112,
       goal: {
         target,
         achieved: totalEarnings,
@@ -228,50 +274,24 @@ export const earningsService = {
   async getTransactions(args: { page?: number; limit?: number; type?: EarningsTransaction['type'] | 'all' } = {}): Promise<Paged<EarningsTransaction>> {
     let result;
     try {
-      result = await walletService.getHistory({
-        page: args.page,
-        limit: args.limit,
-      });
+      result = await walletService.getHistory({ page: args.page, limit: args.limit });
     } catch {
       return {
         success: true,
         data: [],
-        pagination: {
-          page: args.page ?? 1,
-          limit: args.limit ?? 20,
-          total: 0,
-          totalPages: 0,
-          hasNext: false,
-          hasPrev: false,
-        },
+        pagination: { page: args.page ?? 1, limit: args.limit ?? 20, total: 0, totalPages: 0, hasNext: false, hasPrev: false },
       };
     }
     const items = (result.data ?? []).map(toEarningsTxn);
     const filtered = !args.type || args.type === 'all' ? items : items.filter((i) => i.type === args.type);
-    return {
-      success: true,
-      data: filtered,
-      pagination: result.pagination,
-    };
+    return { success: true, data: filtered, pagination: result.pagination };
   },
 
-  async getLeaderboard(period: Period = 'today', city = 'bengaluru'): Promise<Leaderboard> {
-    try {
-      const { data } = await apiClient.get<Envelope<Leaderboard>>(EARNINGS_ENDPOINTS.LEADERBOARD, {
-        params: { period, city },
-      });
-      return data?.data ?? { myRank: null, myEarnings: 0, topRiders: [] };
-    } catch {
-      return { myRank: null, myEarnings: 0, topRiders: [] };
-    }
+  async getLeaderboard(_period: Period = 'today', _city = 'bengaluru'): Promise<Leaderboard> {
+    return DUMMY_LEADERBOARD;
   },
 
   async getIncentives(): Promise<Incentive[]> {
-    try {
-      const { data } = await apiClient.get<Envelope<Incentive[]>>(EARNINGS_ENDPOINTS.INCENTIVES);
-      return Array.isArray(data?.data) ? data.data : [];
-    } catch {
-      return [];
-    }
+    return DUMMY_INCENTIVES;
   },
 };

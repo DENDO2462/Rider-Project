@@ -1,13 +1,7 @@
 /**
- * Auth service — wraps the /api/driver/auth/* endpoints.
- *
- *   - OTP is 6 digits.
- *   - send-otp dispatches a fresh code to the rider's primary mobile.
- *   - verify-otp checks the code and returns an access + refresh token pair
- *     plus the user envelope.
- *   - verify response shape: { token (access), refreshToken, ... }
+ * Auth service — DUMMY MODE.
+ * All methods return local fixture data; no network calls are made.
  */
-import apiClient from '../client';
 
 export const OTP_LENGTH = 6;
 
@@ -45,58 +39,59 @@ export interface VerifyOtpResponse {
   data: VerifyOtpResponseData;
 }
 
-// Back-compat aliases for callers that still import the old names.
 export type LoginResponse = SendOtpResponse;
 export type VerifyResponse = VerifyOtpResponse;
 export type VerifyResponseData = VerifyOtpResponseData;
 
+const DUMMY_USER = {
+  id: 'dummy-user-01',
+  phone: '9876543210',
+  name: 'Arjun Kumar',
+  profileImage: null,
+  isKycComplete: true,
+  consentAccepted: true,
+};
+
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export const authService = {
-  /**
-   * Send a 6-digit OTP to the supplied primary mobile number.
-   * Hits POST /api/driver/auth/send-otp.
-   */
-  sendOtp: async (phone: string): Promise<SendOtpResponse> => {
-    const { data } = await apiClient.post<SendOtpResponse>(AUTH_ENDPOINTS.SEND_OTP, { phone });
-    return data;
+  sendOtp: async (_phone: string): Promise<SendOtpResponse> => {
+    await delay(600);
+    return { success: true, data: { expiresIn: 60 } };
   },
 
-  /**
-   * Verify a 6-digit OTP for the supplied primary mobile number.
-   * Hits POST /api/driver/auth/verify-otp.
-   * Returns an access + refresh token pair plus the user envelope.
-   */
-  verifyOtp: async (
-    phone: string,
-    otp: string,
-    consentVersion?: string,
-  ): Promise<VerifyOtpResponse> => {
-    const payload: Record<string, string> = { phone, otp };
-    if (consentVersion) payload.consentVersion = consentVersion;
-    const { data } = await apiClient.post<VerifyOtpResponse>(AUTH_ENDPOINTS.VERIFY_OTP, payload);
-    return data;
+  verifyOtp: async (_phone: string, _otp: string, _consentVersion?: string): Promise<VerifyOtpResponse> => {
+    await delay(800);
+    return {
+      success: true,
+      data: {
+        token: 'local-dummy-access',
+        refreshToken: 'local-dummy-refresh',
+        expiresIn: 2_592_000,
+        refreshExpiresIn: 5_184_000,
+        user: DUMMY_USER,
+      },
+    };
   },
 
-  // Back-compat aliases — older callers still reference these names.
   login: async (phone: string): Promise<SendOtpResponse> => authService.sendOtp(phone),
-  verify: async (
-    phone: string,
-    otp: string,
-    consentVersion?: string,
-  ): Promise<VerifyOtpResponse> => authService.verifyOtp(phone, otp, consentVersion),
+  verify: async (phone: string, otp: string, consentVersion?: string): Promise<VerifyOtpResponse> =>
+    authService.verifyOtp(phone, otp, consentVersion),
 
-  refresh: async (refreshToken: string): Promise<VerifyOtpResponse> => {
-    const { data } = await apiClient.post<VerifyOtpResponse>(AUTH_ENDPOINTS.REFRESH, { refreshToken });
-    return data;
+  refresh: async (_refreshToken: string): Promise<VerifyOtpResponse> => {
+    return {
+      success: true,
+      data: {
+        token: 'local-dummy-access',
+        refreshToken: 'local-dummy-refresh',
+        expiresIn: 2_592_000,
+        refreshExpiresIn: 5_184_000,
+        user: DUMMY_USER,
+      },
+    };
   },
 
   logout: async (): Promise<{ success: boolean }> => {
-    try {
-      const { data } = await apiClient.post<{ success: boolean }>(AUTH_ENDPOINTS.LOGOUT);
-      return data;
-    } catch {
-      // Logout is best-effort — even if the server is unreachable, the local
-      // SecureStore is still cleared by the caller.
-      return { success: true };
-    }
+    return { success: true };
   },
 };

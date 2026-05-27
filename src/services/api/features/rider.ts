@@ -1,12 +1,7 @@
 /**
- * Rider service — wraps the /api/driver/* (driver-service) endpoints.
- *
- * Locked decisions reflected in the DTOs:
- *   A5 — vehicle has BOTH `vehicleType` (petrol|ev|null) AND `bikeType`
- *        (bike|bicycle|scooter|ev). Bicycles must have vehicleType=null.
- *   A6 — money is decimal rupees (no fields here, but rating is a number).
+ * Rider service — DUMMY MODE.
+ * All methods return local fixture data; no network calls are made.
  */
-import apiClient from '../client';
 
 export const RIDER_ENDPOINTS = {
   PROFILE: '/api/driver/profile',
@@ -14,19 +9,12 @@ export const RIDER_ENDPOINTS = {
   VEHICLE: '/api/driver/vehicle',
   LOCATION: '/api/driver/location',
   KYC: '/api/driver/kyc',
-  // The driver-service exposes a single OTP send / verify endpoint pair
-  // under /api/driver/auth/. The KYC PersonalScreen reuses these to
-  // verify the rider's emergency / secondary mobile number.
   EMERGENCY_SEND_OTP: '/api/driver/auth/send-otp',
   EMERGENCY_VERIFY_OTP: '/api/driver/auth/verify-otp',
-  // NOTE: /api/driver/guide is not in the published endpoint list — kept as
-  // a placeholder for guide-content fetching until the backend exposes it.
   GUIDE: '/api/driver/guide',
 } as const;
 
 export const EMERGENCY_OTP_LENGTH = 6;
-
-// ─── DTOs ────────────────────────────────────────────────────────
 
 export type Gender = 'male' | 'female' | 'other';
 export type VehicleType = 'petrol' | 'ev';
@@ -95,7 +83,7 @@ export interface UpdateProfileBody {
   email?: string;
   profileImage?: string;
   gender?: Gender;
-  dateOfBirth?: string; // YYYY-MM-DD
+  dateOfBirth?: string;
 }
 
 export interface UpdateVehicleBody {
@@ -112,79 +100,100 @@ export interface UpdateVehicleBody {
   insuranceExpiry?: string;
 }
 
-interface ApiEnvelope<T> {
-  success: true;
-  data: T;
-}
+const DUMMY_PROFILE: RiderProfile = {
+  id: 'dummy-user-01',
+  phone: '9876543210',
+  name: 'Arjun Kumar',
+  email: 'arjun.kumar@dendo.in',
+  profileImage: null,
+  gender: 'male',
+  dateOfBirth: '1996-07-15',
+  isOnline: false,
+  rating: 4.7,
+  totalDeliveries: 328,
+  vehicleType: 'petrol',
+  bikeType: 'bike',
+  kycStatus: 'verified',
+  joiningDate: '2023-08-10',
+  bloodGroup: 'O+',
+  alternativePhone: '',
+  address: 'Koramangala, Bengaluru',
+  city: 'Bengaluru',
+  pincode: '560034',
+};
 
-// ─── Service ────────────────────────────────────────────────────
+const DUMMY_VEHICLE: VehicleInfo = {
+  vehicleType: 'petrol',
+  bikeType: 'bike',
+  make: 'Honda',
+  model: 'Activa 6G',
+  year: 2022,
+  registrationNumber: 'KA01AB1234',
+  rcImage: null,
+  bikePhoto: null,
+  insuranceNumber: 'HDFC-23456789',
+  insurancePolicy: 'HDFC-2024-MOTOR',
+  insuranceExpiry: '2025-12-31',
+};
+
+const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+let _currentProfile = { ...DUMMY_PROFILE };
+let _currentVehicle = { ...DUMMY_VEHICLE };
+let _isOnline = false;
 
 export const riderService = {
   async getProfile(): Promise<RiderProfile> {
-    const { data } = await apiClient.get<ApiEnvelope<RiderProfile>>(RIDER_ENDPOINTS.PROFILE);
-    return data.data;
+    await delay(300);
+    return { ..._currentProfile, isOnline: _isOnline };
   },
 
   async updateProfile(body: UpdateProfileBody): Promise<RiderProfile> {
-    const { data } = await apiClient.patch<ApiEnvelope<RiderProfile>>(
-      RIDER_ENDPOINTS.PROFILE,
-      body,
-    );
-    return data.data;
+    await delay(400);
+    _currentProfile = { ..._currentProfile, ...body };
+    return { ..._currentProfile, isOnline: _isOnline };
   },
 
   async getStatus(): Promise<RiderStatus> {
-    const { data } = await apiClient.get<ApiEnvelope<RiderStatus>>(RIDER_ENDPOINTS.STATUS);
-    return data.data;
+    return {
+      isOnline: _isOnline,
+      since: _isOnline ? new Date().toISOString() : null,
+      lastSeen: new Date().toISOString(),
+    };
   },
 
   async setStatus(isOnline: boolean): Promise<RiderStatus> {
-    const { data } = await apiClient.patch<ApiEnvelope<RiderStatus>>(
-      RIDER_ENDPOINTS.STATUS,
-      { isOnline },
-    );
-    return data.data;
+    await delay(300);
+    _isOnline = isOnline;
+    return {
+      isOnline,
+      since: isOnline ? new Date().toISOString() : null,
+      lastSeen: new Date().toISOString(),
+    };
   },
 
   async getVehicle(): Promise<VehicleInfo> {
-    const { data } = await apiClient.get<ApiEnvelope<VehicleInfo>>(RIDER_ENDPOINTS.VEHICLE);
-    return data.data;
+    await delay(300);
+    return { ..._currentVehicle };
   },
 
   async updateVehicle(body: UpdateVehicleBody): Promise<VehicleInfo> {
-    const { data } = await apiClient.patch<ApiEnvelope<VehicleInfo>>(
-      RIDER_ENDPOINTS.VEHICLE,
-      body,
-    );
-    return data.data;
+    await delay(400);
+    _currentVehicle = { ..._currentVehicle, ...body };
+    return { ..._currentVehicle };
   },
 
   async getGuideContent(): Promise<GuideItem[]> {
-    const { data } = await apiClient.get<ApiEnvelope<GuideItem[]>>(RIDER_ENDPOINTS.GUIDE);
-    return data.data;
+    return [];
   },
 
-  /**
-   * Send a 6-digit OTP to the rider's emergency / secondary mobile number.
-   * Hits POST /api/driver/auth/send-otp.
-   */
-  async sendEmergencyOtp(phone: string): Promise<{ expiresIn: number }> {
-    const { data } = await apiClient.post<ApiEnvelope<{ expiresIn: number }>>(
-      RIDER_ENDPOINTS.EMERGENCY_SEND_OTP,
-      { phone },
-    );
-    return data.data;
+  async sendEmergencyOtp(_phone: string): Promise<{ expiresIn: number }> {
+    await delay(500);
+    return { expiresIn: 60 };
   },
 
-  /**
-   * Verify the 6-digit OTP for the rider's emergency / secondary mobile number.
-   * Hits POST /api/driver/auth/verify-otp.
-   */
-  async verifyEmergencyOtp(phone: string, otp: string): Promise<{ verified: true }> {
-    const { data } = await apiClient.post<ApiEnvelope<{ verified: true }>>(
-      RIDER_ENDPOINTS.EMERGENCY_VERIFY_OTP,
-      { phone, otp },
-    );
-    return data.data;
+  async verifyEmergencyOtp(_phone: string, _otp: string): Promise<{ verified: true }> {
+    await delay(600);
+    return { verified: true };
   },
 };
